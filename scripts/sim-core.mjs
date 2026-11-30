@@ -264,8 +264,8 @@ export function explain({ dayType, frg, market, accounts, whatIf, windows, tfs, 
   if (tight.length >= 3 && tightPnl < 0) { ko.law.push(`손절 폭 1% 미만 거래 ${tight.length}건이 ${won(tightPnl)}. 너무 짧은 손절은 오늘도 불리했습니다.`); en.law.push(`${tight.length} trades with stops under 1% lost ${wonEn(tightPnl)}. Very tight stops hurt again.`); }
   if (accounts.length > 1) {
     const ord = [...accounts].sort((a, b) => b.pnl - a.pnl);
-    ko.law.push(`오늘은 ${ord[0].tf}분봉이 가장 좋았고(${won(ord[0].pnl)}), ${ord.at(-1).tf}분봉이 가장 나빴습니다(${won(ord.at(-1).pnl)}).`);
-    en.law.push(`Today the ${ord[0].tf}-minute account did best (${wonEn(ord[0].pnl)}) and the ${ord.at(-1).tf}-minute account worst (${wonEn(ord.at(-1).pnl)}).`);
+    ko.law.push(`오늘은 ${ord[0].tf}분봉이 가장 좋았고(${won(ord[0].pnl)}), ${ord.at(-1).tf}분봉이 가장 ${ord.at(-1).pnl < 0 ? "나빴습니다" : "낮았습니다"}(${won(ord.at(-1).pnl)}).`);
+    en.law.push(`Today the ${ord[0].tf}-minute account did best (${wonEn(ord[0].pnl)}) and the ${ord.at(-1).tf}-minute account ${ord.at(-1).pnl < 0 ? "worst" : "lowest"} (${wonEn(ord.at(-1).pnl)}).`);
   }
   for (const w of whatIf || []) {
     const a = accounts.find((x) => x.tf === w.tf);
