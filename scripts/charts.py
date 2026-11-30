@@ -101,7 +101,7 @@ def flow(date):
     ax.tick_params(axis="y", labelsize=15)
     ax.grid(axis="y", visible=False)
     lim = max(abs(v) for v in vals) or 1
-    ax.set_xlim(-lim * 1.6, lim * 1.6)
+    ax.set_xlim(-lim * 2.1, lim * 2.1)
     for b, v in zip(bars, vals[::-1]):
         ax.text(v + (lim * 0.05 if v >= 0 else -lim * 0.05), b.get_y() + b.get_height() / 2, eok(v),
                 va="center", ha="left" if v >= 0 else "right", fontsize=16, fontweight="bold", color=UP if v > 0 else DOWN)
