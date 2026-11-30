@@ -2,7 +2,7 @@
 
 블로그: https://sungs2001.tistory.com · 보드 항목키: 단타 `tscalp`, 수급일지 `tjournal`
 이 작업은 **사용자 PC의 Chrome(Claude in Chrome 확장)**으로 글을 씁니다.
-- 먼저 보드 `days/<날짜>.items.<tscalp|tjournal>.draft`(블로그 작업이 만들어 둔 초안, [tistory-draft.md](tistory-draft.md))가 있는지 봅니다. 있으면 그 `title`·`html`·`tags`를 그대로 쓰고 3·4단계는 건너뜁니다. 없으면 3·4단계로 직접 만듭니다.
+- 먼저 보드 `days/<날짜>.items.<tscalp|tjournal>.draft`(블로그 작업이 만들어 둔 초안, [tistory-draft.md](tistory-draft.md))가 있는지 봅니다. 있으면 그 `title`·`html`·`tags`를 그대로 쓰고 3·4단계는 건너뜁니다(3단계 마지막의 쿠팡 배너·대가성 문구는 이때도 html 끝에 붙입니다). 없으면 3·4단계로 직접 만듭니다.
 - Chrome이 연결돼 있지 않거나 로그인이 필요하면: 초안이 보드에 있으면 `st`를 `prepared` 그대로 두고 보고 첫 줄을 "📱 PC 연결 안 됨 — 보드에서 복사해 휴대폰으로 발행해 주세요"로 씁니다. 초안도 없으면 [tistory-draft.md](tistory-draft.md)대로 만들어 넣은 뒤 같은 보고를 합니다.
 
 1. [common.md](common.md) 0~2단계. 휴장일이면 끝.
