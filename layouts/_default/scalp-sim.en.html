@@ -1,0 +1,16 @@
+{{ define "main" }}
+<div class="dash-head">
+  <div>
+    <h1>Daily Scalping Simulation</h1>
+    <div class="dash-meta">KRW 100M capital · KRW 10M per trade · up to 5 positions · runs automatically at 15:45 KST every trading day · <span id="ruleVer">-</span></div>
+  </div>
+  <div class="sc-controls"><div class="seg" id="tfAll" hidden></div></div>
+</div>
+<div class="notice">A <b>hypothetical result</b> of replaying past minute bars with fixed rules — not investment advice. Real fills and slippage differ; a 0.23% round-trip fee and tax is deducted. Tap a date to see the rule applied, a buy/sell replay, and the causes and lessons.</div>
+<section class="card"><h2>Results by day</h2><div class="sub" id="simSum"></div><div class="ss-days" id="simDays"><div class="sub">Loading…</div></div></section>
+<div id="simDay"></div>
+{{ end }}
+{{ define "scripts" }}
+<script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+<script src="{{ "js/scalp-sim.js" | relURL }}" data-base="{{ "data/sim/" | relURL }}"></script>
+{{ end }}

@@ -43,13 +43,17 @@ defaultContentLanguageInSubdir = false
       pageRef = "/scalp"
       weight = 3
     [[languages.ko.menus.main]]
+      name = "단타 시뮬"
+      pageRef = "/scalp-sim"
+      weight = 4
+    [[languages.ko.menus.main]]
       name = "블로그"
       pageRef = "/posts"
-      weight = 4
+      weight = 5
     [[languages.ko.menus.main]]
       name = "소개"
       pageRef = "/about"
-      weight = 5
+      weight = 6
   [languages.en]
     languageCode = "en-US"
     languageName = "English"
@@ -70,13 +74,17 @@ defaultContentLanguageInSubdir = false
       pageRef = "/scalp"
       weight = 3
     [[languages.en.menus.main]]
+      name = "Scalp Sim"
+      pageRef = "/scalp-sim"
+      weight = 4
+    [[languages.en.menus.main]]
       name = "Blog"
       pageRef = "/posts"
-      weight = 4
+      weight = 5
     [[languages.en.menus.main]]
       name = "About"
       pageRef = "/about"
-      weight = 5
+      weight = 6
 
 [markup.goldmark.renderer]
   unsafe = true

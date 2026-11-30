@@ -62,6 +62,14 @@ lib/naver.js        네이버 응답 파싱 (소스 2개씩, 자동 폴백)
 4. **Custom domains**에서 `shinsadongtradememe.com` 추가 (Cloudflare에서 산 도메인이면 DNS·HTTPS 자동)
 5. `hugo.toml`의 `baseURL`이 실제 도메인과 같은지 확인
 
+## 일일 단타 시뮬레이션 (/scalp-sim/)
+
+- 평일 15:45(KST)에 `.github/workflows/daily-sim.yml`이 `scripts/daily-sim.mjs`를 실행해 `static/data/sim/YYYY-MM-DD.json`과 `index.json`을 만들고 커밋합니다. push 되면 Cloudflare가 자동 배포합니다.
+- 규칙: `scripts/sim-rules.json` (버전·변경 이력 `changelog` 포함). 규칙을 바꾸면 `version`을 올리고 `changelog`에 한 줄 추가합니다.
+- 날짜별 보완 메모: `scripts/sim-notes.json` → `{"2026-11-30": {"ko": "...", "en": "..."}}` (다음 실행 때 사이트에 반영)
+- 계산 로직: `scripts/sim-core.mjs` (네트워크 없이 테스트 가능), 화면: `layouts/_default/scalp-sim*.html`, `static/js/scalp-sim.js`
+- 지난 날짜 다시 돌리기: Actions → 일일 단타 시뮬레이션 → Run workflow → 날짜 입력 (종목 후보는 실행 시점 순위를 쓰므로 근사치)
+
 ## 글 쓰기
 
 `content/posts/`에 아래 형식으로 파일을 만들고 push하면 1~2분 안에 사이트에 반영됩니다.

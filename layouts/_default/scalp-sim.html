@@ -1,0 +1,16 @@
+{{ define "main" }}
+<div class="dash-head">
+  <div>
+    <h1>일일 단타 시뮬레이션</h1>
+    <div class="dash-meta">자금 1억 가정 · 1회 1천만원 · 동시 최대 5종목 · 매 거래일 15:45 자동 실행 · <span id="ruleVer">-</span></div>
+  </div>
+  <div class="sc-controls"><div class="seg" id="tfAll" hidden></div></div>
+</div>
+<div class="notice">정해진 규칙으로 지난 분봉을 다시 돌려 본 <b>가상 결과</b>이며 투자 권유가 아닙니다. 실제 체결·슬리피지와 다를 수 있고, 수수료·세금 왕복 0.23%를 뺐습니다. 날짜를 누르면 그날 적용한 규칙, 매수·매도 재생, 원인과 법칙을 볼 수 있습니다.</div>
+<section class="card"><h2>날짜별 결과</h2><div class="sub" id="simSum"></div><div class="ss-days" id="simDays"><div class="sub">불러오는 중…</div></div></section>
+<div id="simDay"></div>
+{{ end }}
+{{ define "scripts" }}
+<script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+<script src="{{ "js/scalp-sim.js" | relURL }}" data-base="{{ "data/sim/" | relURL }}"></script>
+{{ end }}

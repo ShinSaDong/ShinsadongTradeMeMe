@@ -1,0 +1,47 @@
+# 일일 단타 시뮬레이션
+# - 평일 KST 15:45 장 마감 후 자동 실행 → static/data/sim/ 에 결과 저장·커밋 → Cloudflare 자동 배포
+# - 수동 실행: Actions → 일일 단타 시뮬레이션 → Run workflow (날짜 YYYYMMDD, 쉼표로 여러 날)
+# - 규칙은 scripts/sim-rules.json, 날짜별 보완 메모는 scripts/sim-notes.json 에서 고칩니다.
+name: 일일 단타 시뮬레이션
+
+on:
+  schedule:
+    - cron: "45 6 * * 1-5"   # UTC 06:45 = KST 15:45
+  workflow_dispatch:
+    inputs:
+      dates:
+        description: "날짜 YYYYMMDD (비우면 오늘, 쉼표로 여러 날)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-sim
+  cancel-in-progress: false
+
+jobs:
+  sim:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: 시뮬레이션 실행
+        env:
+          SIM_DATES: ${{ inputs.dates }}
+        run: node scripts/daily-sim.mjs "$SIM_DATES"
+
+      - name: 결과 커밋
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add static/data/sim
+          if git diff --cached --quiet; then echo "변경 없음"; exit 0; fi
+          git commit -m "sim: 일일 단타 시뮬레이션 결과 $(TZ=Asia/Seoul date +%F)"
+          git pull --rebase origin main
+          git push
