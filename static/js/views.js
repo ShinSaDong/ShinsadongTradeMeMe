@@ -33,6 +33,10 @@
     });
   }
 
+  // 유입 도메인: 다른 사이트에서 왔을 때만 도메인 이름(경로·검색어는 보내지 않음)
+  function refHost() {
+    try { var r = document.referrer ? new URL(document.referrer).hostname : ""; return r && r !== location.hostname ? r : ""; } catch (e) { return ""; }
+  }
   function run() {
     var today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
     var visit = store("l", "tm_visit") !== today;
@@ -43,7 +47,7 @@
 
     var req;
     if (visit || (path && !seen)) {
-      req = fetch("/api/hit", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path: seen ? "" : path, visit: visit }) })
+      req = fetch("/api/hit", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path: seen ? "" : path, visit: visit, ref: visit ? refHost() : "", land: visit ? location.pathname : "" }) })
         .then(function (r) { if (!r.ok) throw 0; if (visit) store("l", "tm_visit", today); if (path) store("s", "tm_view:" + path, "1"); return r.json(); });
       // 목록 페이지 등 다른 글 숫자가 더 필요하면 한 번 더 조회
       if (list.length > (path ? 1 : 0)) req = req.then(function (d) { return fetch("/api/views?p=" + encodeURIComponent(list.join(","))).then(function (r) { return r.json(); }).then(function (v) { v.views[path] = d.views[path] || v.views[path]; return v; }); });

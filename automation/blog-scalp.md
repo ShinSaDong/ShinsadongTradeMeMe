@@ -1,0 +1,31 @@
+# 신사동 블로그 16:00 — 단타 시뮬레이션 글
+
+보드 항목키: `scalp`
+
+1. [common.md](common.md) 0~2단계. 휴장일이면 끝.
+2. 시뮬레이션 결과 확인: `static/data/sim/<YYYY-MM-DD>.json`이 있는지 봅니다(평일 15:45 자동 실행).
+   없으면 `bash automation/run-workflow.sh daily-sim.yml <YYYYMMDD>`. 그래도 없으면(분봉 부족 등) 실패 처리.
+3. 그래프: `python3 scripts/charts.py sim <YYYY-MM-DD>` → `static/img/daily/<날짜>/sim-card.png, sim-equity.png, sim-anim.gif`.
+4. WebSearch로 오늘 장 상황을 확인합니다: 코스피·코스닥 종가 등락, 외국인·기관 순매수(장 마감 잠정), 거래대금 상위·급등 테마, 주요 뉴스 2~3개.
+5. 글 파일 `content/posts/<YYYY-MM-DD>-scalp-sim.md` (+ 영문 `.en.md`, 숫자 동일):
+   ```markdown
+   ---
+   title: "M/D 1억 단타 시뮬레이션 — <오늘 핵심 한 줄> [외인 매수일|외인 매도일]"
+   date: <지금 시각, 예 2026-12-01T15:58:00+09:00>   # 미래 시각이면 사이트에 안 나옴
+   description: "<120~160자: 규칙, 분봉별 결과, 잘된/안된 패턴, 시장 배경>"
+   tags: ["단타 시뮬레이션", "단타", "외국인", "<그날 키워드>"]
+   ---
+   ```
+   본문 순서:
+   - 의견 없으면 첫 줄 "오늘은 시장 분석을 통한 결과입니다." / 있으면 **오늘의 한 줄**(사용자 의견 요지)
+   - `![1억 단타 시뮬레이션 결과](/img/daily/<날짜>/sim-card.png)`
+   - `## 오늘 적용한 규칙` — sim JSON의 dayType, frg(09:30 외국인 순매수), plan(시간대·분봉), picks(시간대별 고른 종목)
+   - `## 결과` — 분봉별 표(최종 금액, 손익, 수익률, 거래, 승률, MDD) + `![평가금액](/img/daily/<날짜>/sim-equity.png)`
+   - `## 오늘 장 상황` — 4단계 뉴스·수급(출처 언론사 이름)
+   - `## 원인` — sim JSON `explain.ko.cause`와 `stats`(패턴·시간대·청산)를 내 말로, 장 상황과 연결
+   - `## 법칙과 보완점` — `explain.ko.law` + whatIf(하루 손실 한도 가정) + 사용자 의견
+   - `[날짜를 눌러 매수·매도 재생 보기](/scalp-sim/#<날짜>)` 내부 링크
+   - 마지막 줄: `*이 글은 정해진 규칙으로 지난 분봉을 다시 돌린 가상 결과이며 투자 권유가 아닙니다.*`
+   - 영문판 마지막 줄: `*Translated from the original Korean post. Hypothetical replay with fixed rules — not investment advice.*`
+6. 그림·글을 함께 커밋(`post: M/D 단타 시뮬레이션`)하고 push. 공개 주소: `https://shinsadongtradememe.com/posts/<날짜>-scalp-sim/`
+7. [common.md](common.md) 4~6단계.

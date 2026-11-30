@@ -20,7 +20,7 @@ export default {
       if (pathname === "/api/flow") return handleFlow(request, flowStore(env), (p) => ctx.waitUntil(p));
       if (pathname === "/api/month") return handleMonth(request, flowStore(env), (p) => ctx.waitUntil(p));
     }
-    if (pathname === "/api/hit" || pathname === "/api/views") return handleHits(request, flowStore(env));
+    if (pathname === "/api/hit" || pathname === "/api/views" || pathname === "/api/stats") return handleHits(request, flowStore(env));
     if (pathname.startsWith("/api/push/")) return handlePush(request, flowStore(env));
     if (pathname.startsWith("/api/")) {
       return new Response(JSON.stringify({ error: "not found" }), { status: 404, headers: { "content-type": "application/json" } });

@@ -1,0 +1,41 @@
+# 장날 자동 게시용 데이터 모으기
+# - 예약 작업(Claude)이 gh api 로 실행: 사이트 1분 수급 저장소에서 그날 코스피·코스닥 수급·지수를 받아
+#   static/data/daily/YYYY-MM-DD.json 으로 커밋 → 예약 작업이 이 파일로 그래프(scripts/charts.py)를 만들고 글을 씀
+name: 장날 데이터 모으기
+
+on:
+  workflow_dispatch:
+    inputs:
+      date:
+        description: "날짜 YYYYMMDD (비우면 오늘)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-data
+  cancel-in-progress: false
+
+jobs:
+  data:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: 데이터 받기
+        env:
+          D: ${{ inputs.date }}
+        run: node scripts/daily-data.mjs "$D"
+      - name: 커밋
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          mkdir -p static/data/daily && git add static/data/daily
+          if git diff --cached --quiet; then echo "변경 없음"; exit 0; fi
+          git commit -m "data: 장날 데이터 $(TZ=Asia/Seoul date +%F)"
+          git pull --rebase origin main
+          git push

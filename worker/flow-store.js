@@ -29,6 +29,8 @@ export class FlowStore extends DurableObject {
     )`);
     // 방문자·조회수: path = "__visits"(사이트 전체 방문) 또는 "/posts/<slug>/"
     this.sql.exec(`CREATE TABLE IF NOT EXISTS hits (path TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0)`);
+    // 날짜별 방문 통계: k = "v"(방문) | "r:<유입 도메인>" | "l:<첫 페이지>" | "p:<글 주소>"(글 조회)
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS daily_hits (day TEXT NOT NULL, k TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, k))`);
     this.seedHits();
     this.sql.exec(`CREATE TABLE IF NOT EXISTS daily (
       day TEXT PRIMARY KEY,
@@ -164,11 +166,34 @@ export class FlowStore extends DurableObject {
     });
   }
 
-  hit(path, visit) {
+  hit(path, visit, meta = {}) {
     const inc = (k) => this.sql.exec("INSERT INTO hits (path, n) VALUES (?, 1) ON CONFLICT(path) DO UPDATE SET n = n + 1", k);
-    if (visit) inc("__visits");
-    if (path) inc(path);
+    const day = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+    const dinc = (k) => this.sql.exec("INSERT INTO daily_hits (day, k, n) VALUES (?, ?, 1) ON CONFLICT(day, k) DO UPDATE SET n = n + 1", day, k);
+    if (visit) {
+      inc("__visits");
+      dinc("v");
+      dinc("r:" + (meta.ref || "direct"));
+      if (meta.land) dinc("l:" + meta.land);
+    }
+    if (path) { inc(path); dinc("p:" + path); }
     return this.views(path ? [path] : []);
+  }
+
+  // 최근 n일 방문 통계 (KST 날짜)
+  stats(n = 7) {
+    const from = new Date(Date.now() + 9 * 3600e3 - (n - 1) * 864e5).toISOString().slice(0, 10);
+    const rows = this.sql.exec("SELECT day, k, n FROM daily_hits WHERE day >= ? ORDER BY day", from).toArray();
+    const by = {};
+    for (const r of rows) {
+      const d = (by[r.day] = by[r.day] || { day: r.day, visits: 0, postViews: 0, refs: {}, lands: {}, posts: {} });
+      if (r.k === "v") d.visits = r.n;
+      else if (r.k.startsWith("r:")) d.refs[r.k.slice(2)] = r.n;
+      else if (r.k.startsWith("l:")) d.lands[r.k.slice(2)] = r.n;
+      else if (r.k.startsWith("p:")) { d.posts[r.k.slice(2)] = r.n; d.postViews += r.n; }
+    }
+    const total = this.sql.exec("SELECT n FROM hits WHERE path = '__visits'").toArray()[0];
+    return { total: total ? total.n : 0, days: Object.values(by).sort((a, b) => b.day.localeCompare(a.day)) };
   }
 
   views(paths) {
