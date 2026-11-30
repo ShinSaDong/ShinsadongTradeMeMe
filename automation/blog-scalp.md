@@ -28,4 +28,5 @@
    - 마지막 줄: `*이 글은 정해진 규칙으로 지난 분봉을 다시 돌린 가상 결과이며 투자 권유가 아닙니다.*`
    - 영문판 마지막 줄: `*Translated from the original Korean post. Hypothetical replay with fixed rules — not investment advice.*`
 6. 그림·글을 함께 커밋(`post: M/D 단타 시뮬레이션`)하고 push. 공개 주소: `https://shinsadongtradememe.com/posts/<날짜>-scalp-sim/`
-7. [common.md](common.md) 4~6단계.
+7. [tistory-draft.md](tistory-draft.md)로 티스토리 초안(항목키 `tscalp`, 발행 예정 16:15)을 만들어 보드에 넣습니다.
+8. [common.md](common.md) 4~6단계.

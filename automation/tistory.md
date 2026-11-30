@@ -1,7 +1,9 @@
 # 티스토리 — 단타 시뮬레이션(`scalp`) / 수급일지(`journal`) 상세글
 
 블로그: https://sungs2001.tistory.com · 보드 항목키: 단타 `tscalp`, 수급일지 `tjournal`
-이 작업은 **사용자 PC의 Chrome(Claude in Chrome 확장)**으로 글을 씁니다. Chrome이 연결돼 있지 않으면 실패 처리하고 끝냅니다.
+이 작업은 **사용자 PC의 Chrome(Claude in Chrome 확장)**으로 글을 씁니다.
+- 먼저 보드 `days/<날짜>.items.<tscalp|tjournal>.draft`(블로그 작업이 만들어 둔 초안, [tistory-draft.md](tistory-draft.md))가 있는지 봅니다. 있으면 그 `title`·`html`·`tags`를 그대로 쓰고 3·4단계는 건너뜁니다. 없으면 3·4단계로 직접 만듭니다.
+- Chrome이 연결돼 있지 않거나 로그인이 필요하면: 초안이 보드에 있으면 `st`를 `prepared` 그대로 두고 보고 첫 줄을 "📱 PC 연결 안 됨 — 보드에서 복사해 휴대폰으로 발행해 주세요"로 씁니다. 초안도 없으면 [tistory-draft.md](tistory-draft.md)대로 만들어 넣은 뒤 같은 보고를 합니다.
 
 1. [common.md](common.md) 0~2단계. 휴장일이면 끝.
 2. 원본: 같은 날 신사동 블로그 글(`content/posts/<날짜>-scalp-sim.md` 또는 `<날짜>-flow-journal.md`)을 `git pull` 후 읽습니다.
@@ -21,7 +23,7 @@
 4. 제목: 단타 `"M/D 1억 단타 시뮬레이션 리포트 — <핵심>"`, 수급일지 `"M/D 수급일지 리포트 — <핵심> [판단]"`. 태그 5개 안팎.
 5. Chrome에서 올리기 (skill `chrome-browser` 절차를 먼저 읽기):
    1. `tabs_context_mcp` → 새 탭 → `https://sungs2001.tistory.com/manage/newpost/?type=post`
-   2. 로그인 화면이 나오면 로그인하지 말고 실패 처리("티스토리 로그인 필요").
+   2. 로그인 화면이 나오면 로그인하지 말고 위의 "Chrome이 연결돼 있지 않거나" 처리를 따릅니다.
    3. 제목 입력란에 제목 입력.
    4. 본문: `javascript_tool`로 TinyMCE에 넣습니다. `setContent`만으로는 저장이 안 된 적이 있으므로
       `const ed=tinymce.activeEditor; ed.focus(); ed.selection.select(ed.getBody(), true); ed.selection.collapse(false); ed.insertContent(html);`

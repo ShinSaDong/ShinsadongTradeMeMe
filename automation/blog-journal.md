@@ -16,4 +16,5 @@
    - 내부 링크 1개 이상(/market/, /dashboard/, /scalp-sim/)
 5. `content/posts/<날짜>-flow-journal.md` + `.en.md`, date는 지금 시각. 커밋 `post: M/D 수급일지`, push.
    공개 주소 `https://shinsadongtradememe.com/posts/<날짜>-flow-journal/`
-6. [common.md](common.md) 4~6단계.
+6. [tistory-draft.md](tistory-draft.md)로 티스토리 초안(항목키 `tjournal`, 발행 예정 20:40)을 만들어 보드에 넣습니다.
+7. [common.md](common.md) 4~6단계.
