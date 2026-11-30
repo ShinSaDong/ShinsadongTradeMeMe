@@ -4,7 +4,9 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { fetchRanking, fetchMinuteDay, fetchMinuteBars, kstDateStr } from "../lib/naver.js";
 import { fetchSnapshot } from "../lib/flow.js";
-import { simulateDay } from "./sim-core.mjs";
+import { createRequire } from "node:module";
+import { simulateDay, setEngine } from "../static/js/sim-core.mjs";
+setEngine(createRequire(import.meta.url)("../static/js/scalp-engine.js"));
 
 const root = new URL("..", import.meta.url);
 const OUT = new URL("static/data/sim/", root);

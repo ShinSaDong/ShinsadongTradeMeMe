@@ -35,38 +35,59 @@
   const S = { idx: null, rules: null, notes: {}, d: null, tf: null, code: null, i: 0, play: null, speed: 3, follow: true, charts: null };
 
   // ---------- 날짜 목록 ----------
+  // 저장된 결과(매일 15:45 자동 실행) + 사이트 수급 저장소에 있는 최근 거래일(최대 20일)
+  // 저장 결과가 없는 날짜를 누르면 브라우저가 그 자리에서 시뮬레이션합니다.
+  const JS = (me && me.dataset.js) || "/js/";
+  const API = (me && me.dataset.api) || "/api/";
+  const ymd = (iso) => iso.replace(/-/g, "");
+  const isoOf = (d8) => `${d8.slice(0, 4)}-${d8.slice(4, 6)}-${d8.slice(6, 8)}`;
+  const todayIso = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+  S.live = {};
+
   async function init() {
-    try {
-      const [idx, rules, notes] = await Promise.all([
-        getJson(BASE + "index.json"),
-        getJson(BASE + "rules.json").catch(() => null),
-        getJson(BASE + "notes.json").catch(() => ({})),
-      ]);
-      S.idx = idx; S.rules = rules; S.notes = notes || {};
-    } catch (e) {
-      $("simDays").innerHTML = `<div class="sub">${T("아직 시뮬레이션 결과가 없습니다. 거래일 15:45 이후 첫 결과가 올라옵니다.", "No simulation results yet. The first one appears after 15:45 KST on a trading day.")}</div>`;
+    const [idx, rules, notes, flow] = await Promise.all([
+      getJson(BASE + "index.json").catch(() => ({ days: [] })),
+      getJson(BASE + "rules.json").catch(() => null),
+      getJson(BASE + "notes.json").catch(() => ({})),
+      getJson(API + "flow?step=5").catch(() => null),
+    ]);
+    S.idx = idx && Array.isArray(idx.days) ? idx : { days: [] };
+    S.rules = rules; S.notes = notes || {};
+    const set = new Set(S.idx.days.map((d) => d.date));
+    for (const d8 of (flow && flow.days) || []) if (/^\d{8}$/.test(d8)) set.add(isoOf(d8));
+    if (flow && flow.date && /^\d{8}$/.test(flow.date)) set.add(isoOf(flow.date));
+    S.dates = [...set].filter((d) => d <= todayIso()).sort((a, b) => b.localeCompare(a));
+    if (S.rules) $("ruleVer").textContent = T(`규칙 ${S.rules.version} (${S.rules.updated})`, `Rules ${S.rules.version} (${S.rules.updated})`);
+    if (!S.dates.length) {
+      $("simDays").innerHTML = `<div class="sub">${T("날짜 목록을 불러오지 못했습니다. 잠시 후 다시 열어 주세요.", "Could not load the list of days. Please try again shortly.")}</div>`;
       return;
     }
-    if (S.rules) $("ruleVer").textContent = T(`규칙 ${S.rules.version} (${S.rules.updated})`, `Rules ${S.rules.version} (${S.rules.updated})`);
     renderDays();
     const want = (location.hash || "").slice(1);
-    const first = S.idx.days.find((d) => d.date === want) || S.idx.days[0];
-    if (first) openDay(first.date);
-    window.addEventListener("hashchange", () => { const h = location.hash.slice(1); if (S.idx.days.some((d) => d.date === h) && (!S.d || S.d.date !== h)) openDay(h); });
+    const first = S.dates.includes(want) ? want : (S.idx.days[0] ? S.idx.days[0].date : S.dates[0]);
+    openDay(first);
+    window.addEventListener("hashchange", () => { const h = location.hash.slice(1); if (S.dates.includes(h) && (!S.d || S.d.date !== h)) openDay(h); });
   }
+
+  const summaryOf = (date) => {
+    if (S.live[date]) { const d = S.live[date]; return { dayType: d.dayType, accounts: d.accounts.map((a) => ({ tf: a.tf, pnl: a.pnl, ret: a.ret })), live: true }; }
+    return S.idx.days.find((x) => x.date === date) || null;
+  };
 
   function renderDays() {
     const days = S.idx.days;
     const tot = {};
     for (const d of days) for (const a of d.accounts) { const t = (tot[a.tf] = tot[a.tf] || { pnl: 0, n: 0, days: 0, up: 0 }); t.pnl += a.pnl; t.n += a.trades; t.days++; if (a.pnl > 0) t.up++; }
-    $("simSum").innerHTML = days.length
-      ? T(`${days.length}거래일 · 날짜마다 1억으로 새로 시작 · 누적 손익 `, `${days.length} trading days · each day starts fresh at KRW 100M · total P&L `) +
-        Object.keys(tot).sort((a, b) => a - b).map((tf) => `<b>${tf}${T("분봉", "-min")}</b> <span class="${cls(tot[tf].pnl)}">${won(tot[tf].pnl)}</span> <span class="ss-mute">(${T("수익일", "up days")} ${tot[tf].up}/${tot[tf].days})</span>`).join(" · ")
-      : "";
-    $("simDays").innerHTML = days.map((d) => {
-      const main = d.accounts[0] || { pnl: 0, trades: 0 };
-      return `<button type="button" class="ss-day" data-date="${d.date}" aria-pressed="false">
-        <span class="ss-dt">${dayLabel(d.date)}</span>
+    $("simSum").innerHTML = T("날짜를 누르면 그날 규칙으로 시뮬레이션합니다. 저장된 결과가 없는 날은 지금 이 화면에서 바로 계산해요(30초 안팎). ", "Tap a date to simulate it with that day's rule. Days without a saved result are computed right here in your browser (about 30 s). ") +
+      (days.length ? `<br>${T(`저장된 ${days.length}거래일 누적 손익 `, `Total over ${days.length} saved days `)}` +
+        Object.keys(tot).sort((a, b) => a - b).map((tf) => `<b>${tf}${T("분봉", "-min")}</b> <span class="${cls(tot[tf].pnl)}">${won(tot[tf].pnl)}</span> <span class="ss-mute">(${T("수익일", "up days")} ${tot[tf].up}/${tot[tf].days})</span>`).join(" · ") : "");
+    $("simDays").innerHTML = S.dates.map((date) => {
+      const d = summaryOf(date);
+      if (!d) return `<button type="button" class="ss-day ss-new" data-date="${date}" aria-pressed="${S.d && S.d.date === date}">
+        <span class="ss-dt">${dayLabel(date)}</span><span class="ss-mute">${T("결과 없음", "Not run yet")}</span><span class="ss-run">▶ ${T("눌러서 시뮬레이션", "Tap to simulate")}</span></button>`;
+      const main = d.accounts[0] || { pnl: 0 };
+      return `<button type="button" class="ss-day" data-date="${date}" aria-pressed="${S.d && S.d.date === date}">
+        <span class="ss-dt">${dayLabel(date)}${d.live ? ` <small class="ss-mute">${T("방금 계산", "just run")}</small>` : ""}</span>
         <span class="badge sm ${d.dayType === "buy" ? "b-buy" : "b-sell"}">${d.dayType === "buy" ? T("외인 매수", "Foreign buy") : T("외인 매도", "Foreign sell")}</span>
         <span class="ss-pnl ${cls(main.pnl)}">${won(main.pnl)}</span>
         <span class="ss-mute">${d.accounts.map((a) => `${a.tf}${T("분", "m")} ${pctS(a.ret)}`).join(" · ")}</span>
@@ -75,14 +96,16 @@
     $("simDays").onclick = (e) => { const b = e.target.closest(".ss-day"); if (b) { history.replaceState(null, "", "#" + b.dataset.date); openDay(b.dataset.date); } };
   }
 
-  async function openDay(date) {
+  async function openDay(date, force = false) {
     stop();
     document.querySelectorAll(".ss-day").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.date === date)));
-    $("simDay").innerHTML = `<section class="card"><div class="sub">${T("불러오는 중…", "Loading…")}</div></section>`;
-    let d;
-    try { d = await getJson(`${BASE}${date}.json`); } catch (e) {
-      $("simDay").innerHTML = `<section class="card"><div class="sub">${T("이 날짜 결과를 불러오지 못했습니다.", "Could not load this day.")}</div></section>`; return;
+    let d = !force && S.live[date];
+    if (!d && !force && S.idx.days.some((x) => x.date === date)) {
+      $("simDay").innerHTML = `<section class="card"><div class="sub">${T("불러오는 중…", "Loading…")}</div></section>`;
+      d = await getJson(`${BASE}${date}.json`).catch(() => null);
     }
+    if (!d) d = await runLive(date);
+    if (!d) return;
     S.d = d;
     S.tf = d.accounts[0] ? d.accounts[0].tf : 1;
     S.i = 0;
@@ -91,6 +114,68 @@
     pickDefaultStock();
     buildCharts();
     seek(S.d.accounts[0] ? S.d.accounts[0].equity.length - 1 : 0);
+  }
+
+  // ---------- 브라우저에서 바로 시뮬레이션 ----------
+  let SimCore = null;
+  async function runLive(date) {
+    const box = $("simDay");
+    const say = (msg, pct) => { box.innerHTML = `<section class="card"><h2>${dayLabel(date)} ${T("시뮬레이션 중", "Simulating")}</h2><div class="sub">${msg}</div><div class="ss-prog"><i style="width:${Math.round(pct)}%"></i></div></section>`; };
+    const fail = (msg) => { box.innerHTML = `<section class="card"><h2>${dayLabel(date)}</h2><div class="sub">${msg}</div><button type="button" class="tab" id="ssRetry">↻ ${T("다시 시도", "Retry")}</button></section>`; $("ssRetry").onclick = () => openDay(date, true); return null; };
+    try {
+      if (!S.rules) S.rules = await getJson(BASE + "rules.json");
+      const rule = S.rules;
+      say(T("규칙과 계산 엔진 불러오는 중…", "Loading the rules and engine…"), 3);
+      if (!window.Scalp) throw new Error("engine");
+      if (!SimCore) { SimCore = await import(JS + "sim-core.mjs"); SimCore.setEngine(window.Scalp); }
+      const d8 = ymd(date);
+      const isToday = date === todayIso();
+
+      say(T("09:30 외국인 수급 확인 중…", "Checking foreign flow at 09:30…"), 6);
+      let frg = null, frgSource = null, market = { kospi: null, kosdaq: null, frgClose: null };
+      try {
+        const f = await getJson(`${API}flow?date=${d8}&step=1`);
+        const snaps = (f.snaps || []).filter((x) => x.markets && x.markets[rule.dayType.market]);
+        const at = snaps.filter((x) => x.slot <= rule.dayType.slot).at(-1);
+        if (at && at.slot >= "0920") { frg = at.markets[rule.dayType.market].deal?.frg ?? null; frgSource = T(`${at.slot.slice(0, 2)}:${at.slot.slice(2)} 스냅샷`, `${at.slot.slice(0, 2)}:${at.slot.slice(2)} snapshot`); }
+        const last = snaps.at(-1);
+        if (last) market = { kospi: last.markets.KOSPI?.rate ?? null, kosdaq: last.markets.KOSDAQ?.rate ?? null, frgClose: last.markets.KOSPI?.deal?.frg ?? null };
+      } catch (e) { /* 수급 없으면 '자료 없음'으로 진행 */ }
+
+      say(T("거래대금 상위 종목 불러오는 중…", "Loading the top stocks by value…"), 9);
+      const rk = await getJson(`${API}rank?n=${rule.universe.n}&by=${rule.universe.by}&etf=${rule.universe.etf ? 1 : 0}`);
+      const uni = (rk.stocks || []).slice(0, rule.universe.n);
+      if (!uni.length) throw new Error("rank");
+
+      const stocks = [];
+      let done = 0;
+      const one = async (s) => {
+        try {
+          const r = await getJson(`${API}kr?code=${s.code}&type=minute&date=${d8}`);
+          const bars = (r.bars || []).filter((b) => b.v >= 0).sort((a, b) => a.ts - b.ts);
+          if (bars.length > 30) stocks.push({ code: s.code, name: s.name, bars });
+        } catch (e) { /* 그 종목만 건너뜀 */ }
+        done++;
+        say(T(`종목 1분봉 불러오는 중… ${done}/${uni.length}`, `Loading 1-minute bars… ${done}/${uni.length}`), 10 + done / uni.length * 80);
+      };
+      for (let i = 0; i < uni.length; i += 6) await Promise.all(uni.slice(i, i + 6).map(one));
+      if (stocks.length < 10) return fail(T(`분봉이 있는 종목이 ${stocks.length}개뿐이라 계산하지 않았습니다. 휴장일이거나 너무 오래된 날짜일 수 있어요.`, `Only ${stocks.length} stocks had minute bars, so nothing was computed. It may be a market holiday or too far back.`));
+
+      say(T("규칙대로 사고파는 중…", "Trading by the rules…"), 94);
+      await new Promise((r) => setTimeout(r, 30));
+      const order = new Map(uni.map((s, i) => [s.code, i]));
+      stocks.sort((a, b) => order.get(a.code) - order.get(b.code));
+      const res = SimCore.simulateDay({ date, rule, frg, frgSource, market, stocks });
+      res.generatedAt = new Date().toISOString();
+      res.universeNote = isToday ? null : "past";
+      res.live = true;
+      if (isToday && new Date(Date.now() + 9 * 3600e3).toISOString().slice(11, 16) < "15:30") res.partial = true;
+      S.live[date] = res;
+      renderDays();
+      return res;
+    } catch (e) {
+      return fail(T("시뮬레이션에 필요한 자료를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.", "Could not load the data needed for the simulation. Please try again shortly.") + ` <span class="ss-mute">(${esc(e.message || e)})</span>`);
+    }
   }
 
   // ---------- 그날 화면 ----------
@@ -106,7 +191,9 @@
     <section class="card">
       <div class="ss-head"><h2>${dayLabel(d.date)} ${T("적용 규칙", "Rule applied")}</h2>
         <span class="badge ${d.dayType === "buy" ? "b-buy" : "b-sell"}">${d.dayType === "buy" ? T("외국인 매수세 강한 날", "Strong foreign buying") : T("외국인 매도세 강한 날", "Strong foreign selling")}</span>
-        <span class="ss-mute">${T("규칙", "Rules")} ${esc(d.ruleVersion)}</span></div>
+        <span class="ss-mute">${T("규칙", "Rules")} ${esc(d.ruleVersion)}${d.live ? " · " + T("이 화면에서 방금 계산", "computed here just now") : " · " + T("저장된 결과", "saved result")}</span>
+        <button type="button" class="tab" id="ssRerun">↻ ${T("지금 규칙으로 다시 시뮬레이션", "Re-run with current rules")}</button></div>
+      ${d.partial ? `<div class="legend-note">${T("장중에 계산해서 지금 시각까지만 반영됐습니다. 15:45 이후 다시 눌러 주세요.", "Computed during the session, so only data up to now is included. Re-run after 15:45 KST.")}</div>` : ""}
       <div class="sub">${T("09:30 코스피 외국인 순매수", "KOSPI foreign net at 09:30")} <b class="${cls(d.frg)}">${frg}</b>${d.frgSource ? ` <span class="ss-mute">(${esc(d.frgSource)})</span>` : ""} →
         ${d.plan.windows.map((w) => WIN[w.id]).join(" · ")} ${T("시간대", "window(s)")}, <b>${d.plan.tfs.join("/")}${T("분봉", "-min bars")}</b>.
         ${T(`시간대마다 직전 구간에 거래량이 많고 매수가 우세(${Math.round((S.rules?.pick?.minBuyRatio ?? 0.55) * 100)}% 이상)하며 오른 종목 상위 ${S.rules?.pick?.top ?? 10}개만 매매합니다.`, `In each window only the top ${S.rules?.pick?.top ?? 10} stocks by volume that rose with buy-side dominance (≥${Math.round((S.rules?.pick?.minBuyRatio ?? 0.55) * 100)}%) in the preceding interval are traded.`)}
@@ -176,6 +263,7 @@
     ${S.rules && S.rules.changelog ? `<section class="card"><h2>${T("규칙 변경 이력", "Rule changes")}</h2><ul class="ss-chg">${[...S.rules.changelog].reverse().map((c) => `<li><b>${esc(c.ver)}</b> <span class="ss-mute">${esc(c.date)}</span> — ${esc(EN ? c.en : c.ko)}</li>`).join("")}</ul></section>` : ""}`;
 
     document.querySelectorAll(".ss-acct").forEach((b) => b.onclick = () => { S.tf = +b.dataset.tf; document.querySelectorAll(".ss-acct").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); S.events = null; pickDefaultStock(); renderTrades(); draw(); });
+    $("ssRerun").onclick = () => openDay(S.d.date, true);
     $("ssPlay").onclick = () => (S.play ? stop() : start());
     $("ssSpeed").onclick = (e) => { const b = e.target.closest("[data-s]"); if (!b) return; S.speed = +b.dataset.s; $("ssSpeed").querySelectorAll("button").forEach((x) => x.classList.toggle("active", x === b)); };
     $("ssFollow").onchange = (e) => { S.follow = e.target.checked; };

@@ -404,3 +404,7 @@ table.data .weak { opacity: .7; }
 .ss-trades tbody tr { cursor: pointer; }
 .ss-trades tbody tr:hover { background: var(--panel-2); }
 .ss-chg { margin: 0; padding-left: 18px; font-size: 13.5px; line-height: 1.6; }
+.ss-day.ss-new { border-style: dashed; }
+.ss-run { color: var(--accent); font-size: 12px; font-weight: 700; }
+.ss-prog { height: 6px; background: var(--panel-2); border-radius: 999px; overflow: hidden; margin-top: 12px; }
+.ss-prog i { display: block; height: 100%; background: var(--accent); transition: width .2s; }

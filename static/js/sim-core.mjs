@@ -1,8 +1,9 @@
 // 일일 단타 시뮬레이션 계산 (네트워크 없음 — 테스트 가능)
 // 입력: 규칙, 그날 외국인 판단, 종목별 1분 봉 → 출력: 계좌별 결과·거래·원인 분석
-import { createRequire } from "node:module";
-const require = createRequire(import.meta.url);
-const Scalp = require("../static/js/scalp-engine.js");
+// 브라우저(/scalp-sim/ 화면에서 날짜를 눌러 바로 계산)와 Node(scripts/daily-sim.mjs) 공용.
+// 분석 엔진은 브라우저에선 window.Scalp, Node에선 setEngine()으로 넣어 줍니다.
+let Scalp = typeof globalThis !== "undefined" ? globalThis.Scalp : null;
+export function setEngine(e) { Scalp = e; }
 
 const KST = 9 * 3600e3;
 export const hmOf = (ts) => { const d = new Date(ts + KST); return d.getUTCHours() * 100 + d.getUTCMinutes(); };
