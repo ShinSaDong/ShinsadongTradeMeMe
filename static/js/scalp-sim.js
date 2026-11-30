@@ -81,24 +81,59 @@
     $("simSum").innerHTML = T("날짜를 누르면 그날 규칙으로 시뮬레이션합니다. 저장된 결과가 없는 날은 지금 이 화면에서 바로 계산해요(30초 안팎). ", "Tap a date to simulate it with that day's rule. Days without a saved result are computed right here in your browser (about 30 s). ") +
       (days.length ? `<br>${T(`저장된 ${days.length}거래일 누적 손익 `, `Total over ${days.length} saved days `)}` +
         Object.keys(tot).sort((a, b) => a - b).map((tf) => `<b>${tf}${T("분봉", "-min")}</b> <span class="${cls(tot[tf].pnl)}">${won(tot[tf].pnl)}</span> <span class="ss-mute">(${T("수익일", "up days")} ${tot[tf].up}/${tot[tf].days})</span>`).join(" · ") : "");
-    $("simDays").innerHTML = S.dates.map((date) => {
-      const d = summaryOf(date);
-      if (!d) return `<button type="button" class="ss-day ss-new" data-date="${date}" aria-pressed="${S.d && S.d.date === date}">
-        <span class="ss-dt">${dayLabel(date)}</span><span class="ss-mute">${T("결과 없음", "Not run yet")}</span><span class="ss-run">▶ ${T("눌러서 시뮬레이션", "Tap to simulate")}</span></button>`;
-      const main = d.accounts[0] || { pnl: 0 };
-      return `<button type="button" class="ss-day" data-date="${date}" aria-pressed="${S.d && S.d.date === date}">
-        <span class="ss-dt">${dayLabel(date)}${d.live ? ` <small class="ss-mute">${T("방금 계산", "just run")}</small>` : ""}</span>
-        <span class="badge sm ${d.dayType === "buy" ? "b-buy" : "b-sell"}">${d.dayType === "buy" ? T("외인 매수", "Foreign buy") : T("외인 매도", "Foreign sell")}</span>
-        <span class="ss-pnl ${cls(main.pnl)}">${won(main.pnl)}</span>
-        <span class="ss-mute">${d.accounts.map((a) => `${a.tf}${T("분", "m")} ${pctS(a.ret)}`).join(" · ")}</span>
-      </button>`;
-    }).join("");
-    $("simDays").onclick = (e) => { const b = e.target.closest(".ss-day"); if (b) { history.replaceState(null, "", "#" + b.dataset.date); openDay(b.dataset.date); } };
+    renderCal();
+  }
+
+  // ---------- 월 달력 ----------
+  // 휴장일(주말 외): 한국거래소 공휴일·연말 휴장
+  const KRX_OFF = { "2026-10-05": T("추석 연휴", "Chuseok"), "2026-10-09": T("한글날", "Hangul Day"), "2026-12-25": T("크리스마스", "Christmas"), "2026-12-31": T("연말 휴장", "Year-end"), "2027-01-01": T("새해", "New Year"), "2027-02-08": T("설 연휴", "Lunar NY"), "2027-02-09": T("설 대체", "Lunar NY"), "2027-03-01": T("삼일절", "Mar 1"), "2027-05-03": T("노동절 대체", "Labor Day"), "2027-05-05": T("어린이날", "Children's Day"), "2027-05-13": T("부처님오신날", "Buddha's Bday") };
+  function renderCal() {
+    if (!S.month) S.month = (S.sel || S.dates[0] || todayIso()).slice(0, 7);
+    const [Y, M] = S.month.split("-").map(Number);
+    const first = new Date(Date.UTC(Y, M - 1, 1));
+    const start = first.getTime() - first.getUTCDay() * 864e5;
+    const avail = new Set(S.dates);
+    const minM = (S.dates.at(-1) || todayIso()).slice(0, 7), maxM = todayIso().slice(0, 7);
+    const cells = [];
+    for (let i = 0; i < 42; i++) { const d = new Date(start + i * 864e5).toISOString().slice(0, 10); if (i >= 35 && d.slice(0, 7) !== S.month) break; cells.push(d); }
+    const short = (v) => {
+      if (EN) return (v > 0 ? "+" : v < 0 ? "−" : "") + (Math.abs(v) / 1e6).toFixed(2) + "M";
+      const a = Math.abs(v), sgn = v > 0 ? "+" : v < 0 ? "−" : "";
+      return sgn + (a >= 1e4 ? Math.round(a / 1e4).toLocaleString(LOC) + "만" : Math.round(a).toLocaleString(LOC));
+    };
+    const wds = EN ? ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] : ["일", "월", "화", "수", "목", "금", "토"];
+    $("simDays").innerHTML = `<div class="ss-calnav">
+        <button type="button" class="tab" data-m="-1" ${S.month <= minM ? "disabled" : ""} aria-label="${T("이전 달", "Previous month")}">◀</button>
+        <b>${EN ? new Date(Date.UTC(Y, M - 1, 1)).toLocaleString("en-US", { month: "long", year: "numeric", timeZone: "UTC" }) : `${Y}년 ${M}월`}</b>
+        <button type="button" class="tab" data-m="1" ${S.month >= maxM ? "disabled" : ""} aria-label="${T("다음 달", "Next month")}">▶</button>
+        <span class="ss-mute">${T("■ 수익 ■ 손실 · ▶ 눌러서 계산 · 회색은 휴장·자료 없음", "■ gain ■ loss · ▶ tap to compute · grey = closed / no data")}</span></div>
+      <div class="ss-cal">${wds.map((w, i) => `<div class="ss-wd ${i === 0 ? "sun" : i === 6 ? "sat" : ""}">${w}</div>`).join("")}${cells.map((d) => {
+        const w = new Date(d + "T00:00:00Z").getUTCDay();
+        const out = d.slice(0, 7) !== S.month;
+        const off = w === 0 || w === 6 || KRX_OFF[d];
+        const sum = summaryOf(d);
+        const can = !off && (avail.has(d) || sum);
+        const cl = ["ss-cell", out ? "out" : "", w === 0 ? "sun" : w === 6 ? "sat" : "", off ? "off" : "", d === todayIso() ? "today" : "", can ? "can" : "", sum ? (sum.accounts[0]?.pnl > 0 ? "gain" : sum.accounts[0]?.pnl < 0 ? "loss" : "flat") : ""].join(" ");
+        const body = sum
+          ? `<span class="ss-cv">${short(sum.accounts[0]?.pnl || 0)}</span><span class="ss-ct ${sum.dayType === "buy" ? "b" : "s"}">${sum.dayType === "buy" ? T("매수일", "buy") : T("매도일", "sell")}${sum.live ? " ·" + T("계산", "run") : ""}</span>`
+          : can ? `<span class="ss-crun">▶ ${T("계산", "run")}</span>` : KRX_OFF[d] && !out ? `<span class="ss-coff">${esc(KRX_OFF[d])}</span>` : "";
+        return can
+          ? `<button type="button" class="${cl}" data-date="${d}" aria-pressed="${S.sel === d}" aria-label="${d}"><span class="ss-cn">${+d.slice(8)}</span>${body}</button>`
+          : `<div class="${cl}"><span class="ss-cn">${+d.slice(8)}</span>${body}</div>`;
+      }).join("")}</div>`;
+    $("simDays").onclick = (e) => {
+      const m = e.target.closest("[data-m]");
+      if (m) { const [y, mo] = S.month.split("-").map(Number); S.month = new Date(Date.UTC(y, mo - 1 + +m.dataset.m, 1)).toISOString().slice(0, 7); renderCal(); return; }
+      const b = e.target.closest("[data-date]");
+      if (b) { history.replaceState(null, "", "#" + b.dataset.date); openDay(b.dataset.date); }
+    };
   }
 
   async function openDay(date, force = false) {
     stop();
-    document.querySelectorAll(".ss-day").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.date === date)));
+    S.sel = date;
+    S.month = date.slice(0, 7);
+    renderCal();
     let d = !force && S.live[date];
     if (!d && !force && S.idx.days.some((x) => x.date === date)) {
       $("simDay").innerHTML = `<section class="card"><div class="sub">${T("불러오는 중…", "Loading…")}</div></section>`;
