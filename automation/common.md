@@ -8,7 +8,7 @@
 
 ## 1. 저장소 준비
 1. `add_repo`(owner `ShinSaDong`, repo `ShinsadongTradeMeMe`, access `push`)를 호출하고, 안내대로 `/home/claude/shinsadongtradememe`에 한 번만 clone 합니다.
-2. 그래프가 필요한 작업은 `pip install --break-system-packages -q matplotlib koreanize-matplotlib pillow`.
+2. 그래프가 필요한 작업은 `pip install --break-system-packages -q matplotlib koreanize-matplotlib pillow`. X 영상(`scripts/xvideo.py`)은 `ffmpeg`도 필요합니다(`which ffmpeg`, 없으면 `apt-get install -y -q ffmpeg`).
 3. 커밋은 `git -c push.negotiate=true push origin main`. 밀리면 `git pull --rebase origin main` 후 다시 push.
 4. 데이터·시뮬레이션은 GitHub Actions로 만듭니다(이 세션은 네이버·사이트 API에 직접 붙을 수 없음).
    `bash automation/run-workflow.sh <daily-data.yml|daily-sim.yml> <YYYYMMDD>` → 끝날 때까지 기다린 뒤 `git pull` 합니다.
