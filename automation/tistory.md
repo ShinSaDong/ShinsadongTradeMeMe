@@ -24,7 +24,8 @@
 5. Chrome에서 올리기 (skill `chrome-browser` 절차를 먼저 읽기):
    1. `tabs_context_mcp` → 새 탭 → `https://sungs2001.tistory.com/manage/newpost/?type=post`
    2. 로그인 화면이 나오면 로그인하지 말고 위의 "Chrome이 연결돼 있지 않거나" 처리를 따릅니다.
-   3. 제목 입력란에 제목 입력.
+   3. 제목 입력란에 제목 입력. 카테고리는 단타면 `Trade/단타 리포트`, 수급일지면 `Trade/수급일지`를 고릅니다
+      (상단 카테고리 선택 상자에서 하위 항목 「단타 리포트」 또는 「수급일지」. 목록에 없으면 `Trade`).
    4. 본문: `javascript_tool`로 TinyMCE에 넣습니다. `setContent`만으로는 저장이 안 된 적이 있으므로
       `const ed=tinymce.activeEditor; ed.focus(); ed.selection.select(ed.getBody(), true); ed.selection.collapse(false); ed.insertContent(html);`
       넣은 뒤 `ed.getContent().length`로 들어갔는지 확인.
