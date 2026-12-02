@@ -201,6 +201,10 @@ export class FlowStore extends DurableObject {
     const out = { total: 0, views: {} };
     const rows = this.sql.exec(`SELECT path, n FROM hits WHERE path IN (${keys.map(() => "?").join(",")})`, ...keys).toArray();
     for (const r of rows) { if (r.path === "__visits") out.total = r.n; else out.views[r.path] = r.n; }
+    // 오늘(KST) 방문자 — 메뉴에 "오늘 N · 누적 M" 으로 표시
+    const day = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+    const t = this.sql.exec("SELECT n FROM daily_hits WHERE day = ? AND k = 'v'", day).toArray()[0];
+    out.today = t ? t.n : 0;
     return out;
   }
 }

@@ -1,5 +1,5 @@
 /* 방문자·조회수 표시
-   - 메뉴 끝 [data-visits]: 사이트 전체 방문자 (브라우저당 하루 1번 셈)
+   - 메뉴 끝 [data-visits]: 오늘 방문자 · 누적 방문자 (브라우저당 하루 1번 셈, 날짜는 KST)
    - 블로그 글 [data-views="/posts/slug/"]: 글 조회수 (브라우저 탭 세션당 글마다 1번 셈, 한·영 합산)
    - 숫자는 소문자 k 단위: 999 → 999, 1234 → 1.2k, 12345 → 12k */
 (function () {
@@ -20,8 +20,10 @@
   function paint(d) {
     if (!d) return;
     document.querySelectorAll("[data-visits]").forEach(function (el) {
-      el.querySelector(".n").textContent = fmt(d.total);
-      el.title = (window.L ? L("누적 방문자 ", "Total visitors ") : "") + (+d.total || 0).toLocaleString();
+      var t = +d.today || 0;
+      el.querySelector(".n").textContent = d.today === undefined ? fmt(d.total)
+        : (window.L ? L("오늘 ", "Today ") : "오늘 ") + fmt(t) + " · " + (window.L ? L("누적 ", "Total ") : "누적 ") + fmt(d.total);
+      el.title = (window.L ? L("오늘 방문자 ", "Today ") : "") + t.toLocaleString() + " / " + (window.L ? L("누적 방문자 ", "Total visitors ") : "") + (+d.total || 0).toLocaleString();
       el.hidden = false;
     });
     document.querySelectorAll("[data-views]").forEach(function (el) {
