@@ -15,7 +15,7 @@
    ```
    {"title":"M/D(요일) 어제 미국장", "items":[{"name":"다우","rate":0.52,"price":"44,910"}, ...],
     "lines":["카드용 요약 1","카드용 요약 2"],
-    "hook":"<반전·질문형 제목 22자 안팎>", "insight":["<원인 한 줄>","<오늘 국장 포인트 한 줄>"], "question":"<댓글 유도 질문>"}
+    "hook":"<반전·질문형 제목 26자 이내>", "insight":["<원인 17자 안팎>","<오늘 국장 포인트 21자 안팎>"], "question":"<댓글 유도 질문 20자 이내>"}
    python3 scripts/charts.py us <오늘> /tmp/us.json      # us-card.png
    python3 scripts/xvideo.py us <오늘> /tmp/us.json      # x-us.mp4, x-us.png
    ```
