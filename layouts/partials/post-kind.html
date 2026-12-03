@@ -1,0 +1,3 @@
+{{- /* 글 종류: journal | scalp | guide */ -}}
+{{- $n := "" -}}{{- with .File -}}{{- $n = .ContentBaseName -}}{{- end -}}
+{{- if in $n "flow-journal" -}}journal{{- else if in $n "scalp-sim" -}}scalp{{- else -}}guide{{- end -}}

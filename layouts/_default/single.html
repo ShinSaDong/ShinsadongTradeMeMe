@@ -1,9 +1,113 @@
 {{ define "main" }}
+{{- if eq .Section "posts" }}
+{{- $ko := eq site.Language.Lang "ko" -}}
+{{- $kind := partial "post-kind.html" . -}}
+{{- $chars := countrunes .Plain -}}
+{{- $min := math.Max 1 (math.Ceil (div (float $chars) 500)) -}}
+{{- $content := .Content -}}
+{{- $parts := split $content "<h2" -}}
+{{- $long := and (ge (len $parts) 4) (ge $chars 1500) -}}
+<div class="post-wrap">
 <article class="post">
-  <h1>{{ .Title }}</h1>
-  {{ if eq .Section "posts" }}<div class="post-meta"><time class="post-date">{{ .Date.Format "2006-01-02" }}</time> <span class="views" data-views="{{ .RelPermalink }}" data-self hidden>{{ partial "eye.html" . }}<span class="n"></span></span></div>{{ end }}
-  {{ partial "ad.html" . }}
-  <div class="post-body">{{ .Content }}</div>
-  {{ partial "ad.html" . }}
+  <nav class="crumbs" aria-label="breadcrumb">
+    <a href="{{ site.Home.RelPermalink }}">{{ cond $ko "홈" "Home" }}</a> / <a href="{{ "posts/" | relLangURL }}">{{ cond $ko "블로그" "Blog" }}</a> / <a href="{{ "posts/" | relLangURL }}#{{ $kind }}" class="kind-{{ $kind }}">{{ partial "post-kind-name.html" $kind }}</a>
+  </nav>
+  <header class="post-head">
+    <h1>{{ .Title }}</h1>
+    <div class="post-meta">
+      <span class="author">{{ site.Params.author }}</span>
+      <time class="post-date" datetime="{{ .Date.Format "2006-01-02" }}">{{ cond $ko "게시" "Published" }} {{ .Date.Format "2006.01.02" }}</time>
+      {{ if gt (.Lastmod.Sub .Date).Hours 24 }}<time>{{ cond $ko "수정" "Updated" }} {{ .Lastmod.Format "2006.01.02" }}</time>{{ end }}
+      <span>{{ cond $ko (printf "약 %d분" (int $min)) (printf "%d min read" (int $min)) }}</span>
+      <span class="views" data-views="{{ .RelPermalink }}" data-self hidden>{{ partial "eye.html" . }}<span class="n"></span></span>
+    </div>
+    <div class="post-tools">
+      {{ with .Params.tags }}<div class="tags">{{ range . }}<span class="tag">#{{ . }}</span>{{ end }}</div>{{ end }}
+      <div class="share">
+        <button type="button" class="share-btn" data-share="copy" title="{{ cond $ko "링크 복사" "Copy link" }}">🔗</button>
+        <a class="share-btn" href="https://twitter.com/intent/tweet?url={{ .Permalink | urlquery }}&text={{ .Title | urlquery }}" target="_blank" rel="noopener" title="X">𝕏</a>
+        <a class="share-btn" href="https://www.threads.net/intent/post?text={{ printf "%s %s" .Title .Permalink | urlquery }}" target="_blank" rel="noopener" title="Threads">@</a>
+      </div>
+    </div>
+  </header>
+
+  {{ with .Description }}
+  <section class="tldr">
+    <h2 class="tldr-h">{{ cond $ko "먼저 읽기" "In short" }}</h2>
+    <p>{{ . }}</p>
+  </section>
+  {{ end }}
+
+  {{ with .TableOfContents }}{{ if gt (len .) 40 }}<details class="toc-m"><summary>{{ cond $ko "목차" "Contents" }}</summary>{{ . }}</details>{{ end }}{{ end }}
+  <div class="post-body">
+    {{- if $long -}}
+      {{- index $parts 0 | safeHTML -}}{{- printf "<h2%s" (index $parts 1) | safeHTML -}}
+      {{ partial "ad.html" (dict "page" . "pos" "post_inarticle") }}
+      {{- range after 2 $parts -}}{{- printf "<h2%s" . | safeHTML -}}{{- end -}}
+    {{- else -}}
+      {{ $content }}
+    {{- end -}}
+  </div>
+
+  {{ partial "ad.html" (dict "page" . "pos" "post_end") }}
+
+  <section class="author-box">
+    <div class="avatar">S</div>
+    <div>
+      <b>{{ site.Params.author }}</b>
+      <p>{{ cond $ko "임베디드 소프트웨어 개발자이자 국내 주식 개인 투자자. 매매하면서 필요해서 만든 수급·단타 도구와, 그 기록을 정해진 규칙으로 검증한 결과를 씁니다." "Embedded software developer and individual investor in Korean stocks. Writes about the flow and scalping tools built for his own trading, and checks them against fixed-rule replays." }}</p>
+      <a href="{{ "about/" | relLangURL }}">{{ cond $ko "소개 보기 →" "About →" }}</a>
+    </div>
+  </section>
+
+  {{ $related := first 3 (where (.Site.RegularPages.Related .) "Section" "posts") }}
+  {{ if lt (len $related) 3 }}{{ $related = first 3 (where (where site.RegularPages "Section" "posts") "Permalink" "ne" .Permalink) }}{{ end }}
+  {{ with $related }}
+  <section class="related">
+    <h2>{{ cond $ko "함께 읽으면 좋은 글" "Related posts" }}</h2>
+    <div class="pgrid three">{{ range . }}{{ partial "post-card.html" . }}{{ end }}</div>
+  </section>
+  {{ end }}
+
+  <nav class="prevnext">
+    {{ $cur := . }}{{ $older := "" }}{{ $newer := "" }}
+    {{ range slice .NextInSection .PrevInSection }}{{ with . }}{{ if .Date.Before $cur.Date }}{{ $older = . }}{{ else }}{{ $newer = . }}{{ end }}{{ end }}{{ end }}
+    {{ with $older }}<a class="pn prev" href="{{ .RelPermalink }}"><span>{{ cond $ko "← 이전 글" "← Older" }}</span>{{ .Title }}</a>{{ end }}
+    {{ with $newer }}<a class="pn next" href="{{ .RelPermalink }}"><span>{{ cond $ko "다음 글 →" "Newer →" }}</span>{{ .Title }}</a>{{ end }}
+  </nav>
 </article>
+
+<aside class="post-side">
+  {{ with .TableOfContents }}{{ if gt (len .) 40 }}
+  <div class="side-card toc">
+    <div class="side-h">{{ cond $ko "목차" "Contents" }}</div>
+    {{ . }}
+  </div>
+  {{ end }}{{ end }}
+  <div class="side-card side-tools">
+    <div class="side-h">{{ cond $ko "같이 보면 좋은 화면" "Live tools" }}</div>
+    <a href="{{ "market/" | relLangURL }}">{{ cond $ko "종합투자 · 오늘 수급" "Market flow today" }}</a>
+    <a href="{{ "scalp-sim/" | relLangURL }}">{{ cond $ko "일일 단타 시뮬레이션" "Daily scalping sim" }}</a>
+    <a href="{{ "scalp/" | relLangURL }}">{{ cond $ko "단타 패턴 진단" "Scalping patterns" }}</a>
+  </div>
+  {{ if $long }}{{ partial "ad.html" (dict "page" . "pos" "post_side") }}{{ end }}
+</aside>
+</div>
+<script>
+document.querySelectorAll('[data-share="copy"]').forEach(function (b) { b.addEventListener('click', function () {
+  try { navigator.clipboard.writeText(location.href.split('#')[0]); b.textContent = '✓'; setTimeout(function () { b.textContent = '🔗'; }, 1500); } catch (e) {}
+}); });
+(function () {
+  var links = [].slice.call(document.querySelectorAll('.toc nav a')); if (!links.length || !('IntersectionObserver' in window)) return;
+  var map = {}; links.forEach(function (a) { map[decodeURIComponent(a.hash.slice(1))] = a; });
+  var io = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting && map[e.target.id]) { links.forEach(function (a) { a.classList.remove('on'); }); map[e.target.id].classList.add('on'); } }); }, { rootMargin: '-80px 0px -70% 0px' });
+  document.querySelectorAll('.post-body h2[id], .post-body h3[id]').forEach(function (h) { io.observe(h); });
+})();
+</script>
+{{- else }}
+<article class="post page">
+  <h1>{{ .Title }}</h1>
+  <div class="post-body">{{ .Content }}</div>
+</article>
+{{- end }}
 {{ end }}

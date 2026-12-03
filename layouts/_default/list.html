@@ -1,15 +1,38 @@
 {{ define "main" }}
+{{- $ko := eq site.Language.Lang "ko" -}}
+{{- if eq .Section "posts" }}
+<header class="list-head">
+  <h1>{{ cond $ko "블로그" "Blog" }}</h1>
+  <p class="lead">{{ cond $ko "장이 끝나면 쓰는 수급일지, 정해진 규칙으로 다시 돌린 단타 시뮬레이션, 지표와 도구를 읽는 법을 정리합니다." "Daily flow journals, fixed-rule scalping replays, and guides to reading the indicators and tools on this site." }}</p>
+  {{ .Content }}
+</header>
+<div class="kind-filter" role="tablist">
+  <button type="button" class="chip on" data-k="all">{{ cond $ko "전체" "All" }}</button>
+  <button type="button" class="chip" data-k="guide">{{ partial "post-kind-name.html" "guide" }}</button>
+  <button type="button" class="chip" data-k="journal">{{ partial "post-kind-name.html" "journal" }}</button>
+  <button type="button" class="chip" data-k="scalp">{{ partial "post-kind-name.html" "scalp" }}</button>
+</div>
+<div class="pgrid" id="pgrid">
+  {{ range $i, $p := .Pages }}
+    {{ partial "post-card.html" $p }}
+    {{ if eq $i 5 }}<div class="pgrid-ad">{{ partial "ad.html" (dict "page" $ "pos" "list_infeed") }}</div>{{ end }}
+  {{ end }}
+</div>
+<script>
+(function () {
+  var chips = document.querySelectorAll('.kind-filter .chip'), cards = document.querySelectorAll('#pgrid .pcard');
+  function apply(k) {
+    chips.forEach(function (c) { c.classList.toggle('on', c.dataset.k === k); });
+    cards.forEach(function (c) { c.hidden = k !== 'all' && c.dataset.kind !== k; });
+  }
+  chips.forEach(function (c) { c.addEventListener('click', function () { apply(c.dataset.k); history.replaceState(null, '', c.dataset.k === 'all' ? location.pathname : '#' + c.dataset.k); }); });
+  var h = location.hash.slice(1); if (['guide', 'journal', 'scalp'].indexOf(h) >= 0) apply(h);
+})();
+</script>
+{{- else }}
 <h1>{{ .Title }}</h1>
 {{ .Content }}
-<ul class="post-list">
-  {{ range .Paginator.Pages }}
-  <li>
-    <a href="{{ .RelPermalink }}">{{ .Title }}</a>
-    <time>{{ .Date.Format "2006-01-02" }}</time>
-    <span class="views" data-views="{{ .RelPermalink }}" hidden>{{ partial "eye.html" . }}<span class="n"></span></span>
-    <p>{{ with .Description }}{{ . }}{{ else }}{{ .Summary | plainify | truncate 120 }}{{ end }}</p>
-  </li>
-  {{ end }}
-</ul>
+<div class="pgrid">{{ range .Paginator.Pages }}{{ partial "post-card.html" . }}{{ end }}</div>
 {{ template "_internal/pagination.html" . }}
+{{- end }}
 {{ end }}

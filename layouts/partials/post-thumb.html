@@ -1,0 +1,4 @@
+{{- /* 글 대표 그림: front matter image → 본문 첫 그림 */ -}}
+{{- $img := .Params.image -}}
+{{- if not $img -}}{{- with findRESubmatch `<img[^>]+src="([^"]+)"` .Content 1 -}}{{- $img = index (index . 0) 1 -}}{{- end -}}{{- end -}}
+{{- $img -}}

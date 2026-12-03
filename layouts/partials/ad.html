@@ -1,8 +1,22 @@
-{{/* 애드센스 수동 광고 슬롯. hugo.toml 의 adsenseClient 가 비어 있으면 아무것도 출력하지 않습니다.
-   자동 광고만 쓸 거라면 이 파셜은 그대로 두어도 됩니다. slot 번호는 애드센스에서 광고 단위를 만든 뒤 넣으세요. */}}
-{{ if not .Params.noads }}{{ with site.Params.adsenseClient }}{{ with site.Params.adsenseSlot }}
-<div class="ad-slot">
-  <ins class="adsbygoogle" style="display:block" data-ad-client="{{ site.Params.adsenseClient }}" data-ad-slot="{{ . }}" data-ad-format="auto" data-full-width-responsive="true"></ins>
+{{- /* 애드센스 광고 자리.
+   사용: {{ partial "ad.html" (dict "page" . "pos" "post_end") }}  (예전 방식 {{ partial "ad.html" . }} 도 동작 = post_end)
+   자리별 광고 단위 번호는 hugo.toml [params.adsenseSlots] 에 넣습니다. 번호가 비어 있으면 아무것도 출력하지 않고
+   (그 자리는 자동 광고가 판단), 도구 화면(noads)에는 절대 넣지 않습니다.
+   자리: home_mid(홈 섹션 사이) · list_infeed(목록 카드 사이) · post_inarticle(본문 중간) · post_end(본문 끝) · post_side(목차 아래, PC만) */ -}}
+{{- $page := . -}}{{- $pos := "post_end" -}}
+{{- if reflect.IsMap . -}}{{- $page = .page -}}{{- $pos = .pos -}}{{- end -}}
+{{- $slots := site.Params.adsenseSlots | default dict -}}
+{{- $slot := index $slots $pos | default (cond (eq $pos "post_end") site.Params.adsenseSlot "") -}}
+{{- if and site.Params.adsenseClient $slot (not $page.Params.noads) -}}
+<aside class="ad-slot ad-{{ $pos }}" aria-label="{{ cond (eq site.Language.Lang "ko") "광고" "Advertisement" }}">
+  <span class="ad-label">{{ cond (eq site.Language.Lang "ko") "광고" "Ad" }}</span>
+  {{- if eq $pos "post_inarticle" }}
+  <ins class="adsbygoogle" style="display:block;text-align:center" data-ad-layout="in-article" data-ad-format="fluid" data-ad-client="{{ site.Params.adsenseClient }}" data-ad-slot="{{ $slot }}"></ins>
+  {{- else if eq $pos "list_infeed" }}
+  <ins class="adsbygoogle" style="display:block" data-ad-format="fluid" data-ad-layout-key="{{ site.Params.adsenseInfeedKey }}" data-ad-client="{{ site.Params.adsenseClient }}" data-ad-slot="{{ $slot }}"></ins>
+  {{- else }}
+  <ins class="adsbygoogle" style="display:block" data-ad-client="{{ site.Params.adsenseClient }}" data-ad-slot="{{ $slot }}" data-ad-format="{{ cond (eq $pos "post_side") "vertical" "auto" }}" data-full-width-responsive="true"></ins>
+  {{- end }}
   <script>(adsbygoogle = window.adsbygoogle || []).push({});</script>
-</div>
-{{ end }}{{ end }}{{ end }}
+</aside>
+{{- end -}}

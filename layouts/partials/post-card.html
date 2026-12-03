@@ -1,0 +1,13 @@
+{{- $kind := partial "post-kind.html" . -}}
+{{- $thumb := partial "post-thumb.html" . -}}
+<article class="pcard" data-kind="{{ $kind }}">
+  <a class="pcard-link" href="{{ .RelPermalink }}">
+    <div class="pcard-thumb{{ if not $thumb }} noimg{{ end }}">{{ with $thumb }}<img src="{{ . }}" alt="" loading="lazy">{{ else }}<span class="ni-k">{{ partial "post-kind-name.html" $kind }}</span><span class="ni-t">{{ .Title | truncate 34 }}</span>{{ end }}</div>
+    <div class="pcard-body">
+      <span class="kind kind-{{ $kind }}">{{ partial "post-kind-name.html" $kind }}</span>
+      <h3>{{ .Title }}</h3>
+      <p>{{ with .Description }}{{ . | truncate 110 }}{{ else }}{{ .Summary | plainify | truncate 110 }}{{ end }}</p>
+      <div class="pcard-meta"><time>{{ .Date.Format "2006.01.02" }}</time><span class="views" data-views="{{ .RelPermalink }}" hidden>{{ partial "eye.html" . }}<span class="n"></span></span></div>
+    </div>
+  </a>
+</article>

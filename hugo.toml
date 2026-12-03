@@ -3,6 +3,7 @@ defaultContentLanguage = "ko"
 title = "ShinsadongTradeMeMe"
 timeZone = "Asia/Seoul"
 enableRobotsTXT = true
+
 summaryLength = 40
 
 [pagination]
@@ -12,6 +13,14 @@ summaryLength = 40
   author = "Shinsadong"
   # 구글 애드센스 승인 후 게시자 ID를 넣으면 모든 페이지에 광고 스크립트가 들어갑니다. 예: "ca-pub-1234567890123456"
   adsenseClient = "ca-pub-5739503575089778"
+  # 광고 자리별 광고 단위 번호(data-ad-slot). 비어 있으면 그 자리는 비워 두고 자동 광고가 판단합니다.
+  # 애드센스 승인 후 [광고 → 광고 단위별]에서 만들고 번호만 넣으세요. 도구 화면(종합투자·대시보드·단타·단타 시뮬)에는 넣지 않습니다.
+  #   post_inarticle : 본문 중간(두 번째 소제목 앞) — 글이 길고 소제목 3개 이상일 때만. 형식 "콘텐츠 내 자동 삽입"
+  #   post_end       : 본문 끝, 작성자 소개 앞. 형식 "디스플레이(반응형)"
+  #   post_side      : PC 목차 아래 사이드바(긴 글만). 형식 "디스플레이(세로)"
+  #   list_infeed    : 블로그 목록 6번째 카드 뒤. 형식 "인피드"(adsenseInfeedKey 도 함께)
+  #   home_mid       : 홈 수급일지 섹션과 단타 섹션 사이. 형식 "디스플레이(반응형)"
+  adsenseInfeedKey = ""
   contactEmail = "sin8361@gmail.com"
   # 검색 등록 소유 확인 코드: 메타 태그의 content="..." 안쪽 값만 넣으면 모든 페이지 <head> 에 들어갑니다.
   googleSiteVerification = ""
@@ -20,6 +29,18 @@ summaryLength = 40
   # Cloudflare Web Analytics 토큰 (비어 있으면 안 넣음)
   cfBeaconToken = ""
   naverSiteVerification = "7e17bc4597598ef89d19a1529218f1bde2085ac9"
+  [params.adsenseSlots]
+    post_inarticle = ""
+    post_end = ""
+    post_side = ""
+    list_infeed = ""
+    home_mid = ""
+
+# 본문의 "09:00~09:15" 같은 물결표가 취소선으로 바뀌지 않게
+[markup.goldmark.extensions]
+  strikethrough = false
+[markup.goldmark.extensions.extras.delete]
+  enable = false
 
 defaultContentLanguageInSubdir = false
 

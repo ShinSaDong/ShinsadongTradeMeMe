@@ -1,7 +1,8 @@
 {{ define "main" }}
 <section class="hero">
-  <h1>국내 증시 수급 · 단타 참고 대시보드</h1>
-  <p>{{ site.Params.description }}</p>
+  <div class="hero-eyebrow">임베디드 개발자가 직접 만든 국내 증시 수급·단타 기록</div>
+  <h1>오늘 지수를 움직인 건 누구였나<br><em>숫자로 남기는</em> 수급·단타 노트</h1>
+  <p>장중에는 개인·외국인·기관 수급과 바이낸스 롱/숏을 실시간으로 보고, 장이 끝나면 수급일지와 정해진 규칙으로 다시 돌린 단타 시뮬레이션을 씁니다. 좋은 날만 고르지 않고 손실 난 날도 그대로 남깁니다.</p>
 </section>
 
 <section class="card home-live" id="homeLive" hidden>
@@ -45,23 +46,7 @@
   </a>
 </div>
 
-{{ partial "ad.html" . }}
-
-<section>
-  <h2>최근 글</h2>
-  <ul class="post-list">
-    {{ range first 10 (where site.RegularPages "Section" "posts") }}
-    <li>
-      <a href="{{ .RelPermalink }}">{{ .Title }}</a>
-      <time>{{ .Date.Format "2006-01-02" }}</time>
-      <span class="views" data-views="{{ .RelPermalink }}" hidden>{{ partial "eye.html" . }}<span class="n"></span></span>
-      <p>{{ with .Description }}{{ . }}{{ else }}{{ .Summary | plainify | truncate 120 }}{{ end }}</p>
-    </li>
-    {{ else }}
-    <li>아직 글이 없습니다.</li>
-    {{ end }}
-  </ul>
-</section>
+{{ partial "home-sections.html" . }}
 
 <script>window.TM_CONFIG = { krMode: "{{ site.Params.krDataMode | default "api" }}" };</script>
 {{ end }}

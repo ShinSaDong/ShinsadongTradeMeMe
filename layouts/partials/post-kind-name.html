@@ -1,0 +1,2 @@
+{{- $ko := eq site.Language.Lang "ko" -}}
+{{- if eq . "journal" -}}{{ cond $ko "수급일지" "Flow Journal" }}{{- else if eq . "scalp" -}}{{ cond $ko "단타 시뮬레이션" "Scalping Sim" }}{{- else -}}{{ cond $ko "가이드" "Guide" }}{{- end -}}
