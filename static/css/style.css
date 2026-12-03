@@ -565,3 +565,25 @@ table.data .weak { opacity: .7; }
 .toc-m ul { list-style: none; padding-left: 0; margin: 8px 0 0; } .toc-m ul ul { padding-left: 12px; }
 .toc-m a { display: block; padding: 4px 0; color: var(--muted); font-size: 14px; }
 @media (max-width: 1100px) { .toc-m { display: block; } }
+
+/* 단타 시뮬 v2: 규칙 비교 */
+.ss-cmp td, .ss-cmp th { vertical-align: top; }
+.ss-cmp td:first-child { min-width: 240px; max-width: 420px; }
+.ss-cmp td.ss-best { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 6px; }
+.ss-cmp-days { margin-top: 12px; }
+.ss-cmp-days summary { cursor: pointer; font-weight: 700; font-size: 14px; }
+.ss-cmp-d td, .ss-cmp-d th { text-align: right; white-space: nowrap; font-size: 13px; }
+.ss-cmp-d td:first-child, .ss-cmp-d th:first-child { text-align: left; }
+.ss-vrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; margin-top: 14px; }
+.ss-vrow > b { width: 100%; font-size: 14px; }
+.ss-v { background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; display: flex; flex-direction: column; gap: 2px; font-size: 13px; min-width: 180px; }
+.ss-v.on { border-color: var(--accent); }
+.ss-v > span { font-weight: 800; }
+.ss-v em { font-style: normal; }
+.ss-leg { white-space: nowrap; font-size: 12px; }
+.ss-cmp { table-layout: fixed; width: 100%; }
+table.data.ss-cmp td, table.data.ss-cmp th { white-space: normal; }
+.ss-cmp th:first-child, .ss-cmp td:first-child { width: 46%; text-align: left; }
+.ss-cmp td:not(:first-child), .ss-cmp th:not(:first-child) { text-align: right; }
+.ss-cmp td small { line-height: 1.5; display: inline-block; }
+@media (max-width: 800px) { .ss-cmp th:first-child, .ss-cmp td:first-child { width: 38%; } .ss-cmp td:first-child small { display: none; } }

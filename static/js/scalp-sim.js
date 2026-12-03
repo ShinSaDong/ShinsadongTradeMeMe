@@ -79,9 +79,36 @@
     const tot = {};
     for (const d of days) for (const a of d.accounts) { const t = (tot[a.tf] = tot[a.tf] || { pnl: 0, n: 0, days: 0, up: 0 }); t.pnl += a.pnl; t.n += a.trades; t.days++; if (a.pnl > 0) t.up++; }
     $("simSum").innerHTML = T("날짜를 누르면 그날 규칙으로 시뮬레이션합니다. 저장된 결과가 없는 날은 지금 이 화면에서 바로 계산해요(30초 안팎). ", "Tap a date to simulate it with that day's rule. Days without a saved result are computed right here in your browser (about 30 s). ") +
-      (days.length ? `<br>${T(`저장된 ${days.length}거래일 누적 손익 `, `Total over ${days.length} saved days `)}` +
+      (days.length ? `<br>${T(`저장된 ${days.length}거래일 대표 결과 누적 손익 `, `Headline total over ${days.length} saved days `)}` +
         Object.keys(tot).sort((a, b) => a - b).map((tf) => `<b>${tf}${T("분봉", "-min")}</b> <span class="${cls(tot[tf].pnl)}">${won(tot[tf].pnl)}</span> <span class="ss-mute">(${T("수익일", "up days")} ${tot[tf].up}/${tot[tf].days})</span>`).join(" · ") : "");
     renderCal();
+    renderCompare();
+  }
+
+  // ---------- 규칙 ①②③ 비교표 (저장된 날짜 전체) ----------
+  const VIDS = ["r1", "r2", "r3"];
+  const vName = (id) => { const v = S.rules && S.rules.variants && S.rules.variants[id]; return v ? (EN ? v.en : v.ko) : id; };
+  function renderCompare() {
+    const el = $("simCmp"); if (!el) return;
+    const days = S.idx.days.filter((d) => d.variants && d.variants.r1);
+    if (!days.length) { el.innerHTML = `<div class="sub">${T("규칙별 비교 결과를 만드는 중입니다.", "Rule comparison is being prepared.")}</div>`; return; }
+    const tfs = [1, 3, 5];
+    const tot = {}; // id|tf -> {pnl, up, n, trades}
+    for (const d of days) for (const id of VIDS) for (const a of (d.variants[id] || [])) {
+      const k = id + "|" + a.tf; const t = (tot[k] = tot[k] || { pnl: 0, up: 0, n: 0, trades: 0, worst: 0 });
+      t.pnl += a.pnl; t.n++; t.trades += a.trades; if (a.pnl > 0) t.up++; t.worst = Math.min(t.worst, a.pnl);
+    }
+    const best = {}; for (const tf of tfs) best[tf] = VIDS.map((id) => tot[id + "|" + tf]).filter(Boolean).reduce((m, t) => Math.max(m, t.pnl), -Infinity);
+    const cell = (id, tf) => { const t = tot[id + "|" + tf]; if (!t) return `<td class="ss-mute">-</td>`; return `<td class="${t.pnl === best[tf] ? "ss-best" : ""}"><b class="${cls(t.pnl)}">${won(t.pnl)}</b><br><small class="ss-mute">${T("수익일", "up")} ${t.up}/${t.n} · ${T("최악", "worst")} ${won(t.worst)} · ${t.trades}${T("건", "")}</small></td>`; };
+    const dayRows = days.map((d) => `<tr><td><a href="#${d.date}">${d.date.slice(5).replace("-", "/")}</a> <span class="ss-mute">${d.dayType === "buy" ? T("매수일", "buy") : T("매도일", "sell")}</span></td>${tfs.map((tf) => VIDS.map((id) => { const a = (d.variants[id] || []).find((x) => x.tf === tf); return a ? `<td class="${cls(a.pnl)}">${won(a.pnl)}</td>` : `<td class="ss-mute">-</td>`; }).join("")).join("")}</tr>`).join("");
+    el.innerHTML = `
+      <div class="sub">${T(`저장된 ${days.length}거래일을 같은 종목 후보로 세 규칙 모두 계산한 누적 손익입니다. 칸마다 가장 좋은 규칙에 테두리를 칠했습니다.`, `Cumulative P&L of all three rule sets over ${days.length} saved days, using the same candidate lists. The best rule in each column is outlined.`)}</div>
+      <div class="table-wrap"><table class="data ss-cmp"><thead><tr><th>${T("규칙", "Rule")}</th>${tfs.map((tf) => `<th>${tf}${T("분봉", "-min")}</th>`).join("")}</tr></thead><tbody>
+        ${VIDS.map((id) => `<tr><td><b>${esc(vName(id))}</b>${S.rules && S.rules.primary === id ? ` <span class="badge b-buy">${T("대표", "headline")}</span>` : ""}<br><small class="ss-mute">${esc(S.rules && S.rules.variants && S.rules.variants[id] ? (EN ? S.rules.variants[id].descEn : S.rules.variants[id].descKo) : "")}</small></td>${tfs.map((tf) => cell(id, tf)).join("")}</tr>`).join("")}
+      </tbody></table></div>
+      <details class="ss-cmp-days"><summary>${T("날짜별로 보기", "By day")}</summary>
+        <div class="table-wrap"><table class="data ss-cmp-d"><thead><tr><th rowspan="2">${T("날짜", "Day")}</th>${tfs.map((tf) => `<th colspan="3">${tf}${T("분봉", "-min")}</th>`).join("")}</tr><tr>${tfs.map(() => VIDS.map((id) => `<th>${["①", "②", "③"][VIDS.indexOf(id)]}</th>`).join("")).join("")}</tr></thead><tbody>${dayRows}</tbody></table></div>
+      </details>`;
   }
 
   // ---------- 월 달력 ----------
@@ -167,12 +194,13 @@
       const isToday = date === todayIso();
 
       say(T("09:30 외국인 수급 확인 중…", "Checking foreign flow at 09:30…"), 6);
-      let frg = null, frgSource = null, market = { kospi: null, kosdaq: null, frgClose: null };
+      let frg = null, frgSource = null, market = { kospi: null, kosdaq: null, frgClose: null }, frgSeries = null;
       try {
         const f = await getJson(`${API}flow?date=${d8}&step=1`);
         const snaps = (f.snaps || []).filter((x) => x.markets && x.markets[rule.dayType.market]);
         const at = snaps.filter((x) => x.slot <= rule.dayType.slot).at(-1);
         if (at && at.slot >= "0920") { frg = at.markets[rule.dayType.market].deal?.frg ?? null; frgSource = T(`${at.slot.slice(0, 2)}:${at.slot.slice(2)} 스냅샷`, `${at.slot.slice(0, 2)}:${at.slot.slice(2)} snapshot`); }
+        frgSeries = snaps.map((x) => [(+x.slot.slice(0, 2)) * 60 + (+x.slot.slice(2, 4)), x.markets[rule.dayType.market].deal?.frg ?? null]).filter((x) => x[1] !== null);
         const last = snaps.at(-1);
         if (last) market = { kospi: last.markets.KOSPI?.rate ?? null, kosdaq: last.markets.KOSDAQ?.rate ?? null, frgClose: last.markets.KOSPI?.deal?.frg ?? null };
       } catch (e) { /* 수급 없으면 '자료 없음'으로 진행 */ }
@@ -200,7 +228,7 @@
       await new Promise((r) => setTimeout(r, 30));
       const order = new Map(uni.map((s, i) => [s.code, i]));
       stocks.sort((a, b) => order.get(a.code) - order.get(b.code));
-      const res = SimCore.simulateDay({ date, rule, frg, frgSource, market, stocks });
+      const res = SimCore.simulateDay({ date, rule, frg, frgSource, market, stocks, frgSeries });
       res.generatedAt = new Date().toISOString();
       res.universeNote = isToday ? null : "past";
       res.live = true;
@@ -234,6 +262,8 @@
         ${T(`시간대마다 직전 구간에 거래량이 많고 매수가 우세(${Math.round((S.rules?.pick?.minBuyRatio ?? 0.55) * 100)}% 이상)하며 오른 종목 상위 ${S.rules?.pick?.top ?? 10}개만 매매합니다.`, `In each window only the top ${S.rules?.pick?.top ?? 10} stocks by volume that rose with buy-side dominance (≥${Math.round((S.rules?.pick?.minBuyRatio ?? 0.55) * 100)}%) in the preceding interval are traded.`)}
         ${d.universeNote === "past" ? `<br><span class="ss-mute">${T("지난 날짜를 나중에 돌린 결과라 종목 후보는 실행 시점 순위를 썼습니다(근사).", "Re-run later, so the candidate list uses the ranking at run time (approximate).")}</span>` : ""}</div>
       <div class="ss-wins">${picks}</div>
+      ${d.variants ? `<div class="ss-vrow"><b>${T("같은 날 규칙별 결과", "Same day by rule")}</b>${["r1", "r2", "r3"].filter((id) => d.variants[id]).map((id) => `<div class="ss-v${id === d.primary ? " on" : ""}"><span>${esc(vName(id))}</span>${d.variants[id].accounts.map((a) => `<em>${a.tf}${T("분", "m")} <b class="${cls(a.pnl)}">${won(a.pnl)}</b> <small class="ss-mute">${a.trades}${T("건", "")}</small></em>`).join("")}</div>`).join("")}</div>` : ""}
+      ${d.gate ? `<div class="legend-note">${T("② 외국인 수급 감시", "② Foreign-flow watch")}: ${T("시작 상태", "start")} <b>${d.gate.init ? T("매매", "on") : T("정지", "paused")}</b>${d.gate.log.length ? " → " + d.gate.log.map((g) => `${g.t} <b class="${g.on ? "pos" : "neg"}">${g.on ? T("재개", "resume") : T("정지", "pause")}</b> <span class="ss-mute">(${T("10분", "10m")} ${g.d > 0 ? "+" : ""}${num(g.d)}${T("억", "")} · ${T("누적", "total")} ${num(g.cum)}${T("억", "")})</span>`).join(" → ") : " · " + T("하루 종일 상태 유지", "no change all day")}</div>` : ""}
     </section>
 
     <div class="ss-accts">${d.accounts.map((a) => `<button type="button" class="ss-acct" data-tf="${a.tf}" aria-pressed="${a.tf === S.tf}">
@@ -295,7 +325,7 @@
       <div class="legend-note">${T("행을 누르면 그 거래 시각으로 재생 위치가 옮겨갑니다. 같은 1분 봉에서 손절가와 목표가에 함께 닿으면 손절을 먼저 처리했습니다(보수적).", "Tap a row to jump the replay to that trade. If a bar touched both stop and target, the stop was assumed first (conservative).")}</div>
     </section>
 
-    ${S.rules && S.rules.changelog ? `<section class="card"><h2>${T("규칙 변경 이력", "Rule changes")}</h2><ul class="ss-chg">${[...S.rules.changelog].reverse().map((c) => `<li><b>${esc(c.ver)}</b> <span class="ss-mute">${esc(c.date)}</span> — ${esc(EN ? c.en : c.ko)}</li>`).join("")}</ul></section>` : ""}`;
+    ${S.rules && S.rules.changelog ? `<section class="card"><h2>${T("업데이트 내역 (규칙 변경)", "Update history (rule changes)")}</h2><ul class="ss-chg">${[...S.rules.changelog].reverse().map((c) => `<li><b>${esc(c.ver)}</b> <span class="ss-mute">${esc(c.date)}</span> — ${esc(EN ? c.en : c.ko)}</li>`).join("")}</ul></section>` : ""}`;
 
     document.querySelectorAll(".ss-acct").forEach((b) => b.onclick = () => { S.tf = +b.dataset.tf; document.querySelectorAll(".ss-acct").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); S.events = null; pickDefaultStock(); renderTrades(); draw(); });
     $("ssRerun").onclick = () => openDay(S.d.date, true);
@@ -343,7 +373,7 @@
     const tr = trades();
     $("ssTradeTf").textContent = `${S.tf}${T("분봉 계좌", "-min account")} · ${tr.length}${T("건", " trades")}`;
     $("ssTrades").innerHTML = `<thead><tr><th>${T("매수", "Buy")}</th><th>${T("종목", "Stock")}</th><th>${T("시간대", "Window")}</th><th>${T("패턴", "Pattern")}</th><th>${T("매수가", "Entry")}</th><th>${T("손절/목표", "Stop/Targets")}</th><th>${T("금액", "Amount")}</th><th>${T("청산", "Exits")}</th><th>${T("손익", "P&L")}</th></tr></thead><tbody>${
-      tr.map((t, k) => `<tr data-k="${k}"><td>${t.t}</td><td class="nm">${esc(t.name)}</td><td>${WIN[t.win] || t.win}</td><td>${esc(pat(t.patternName))}</td><td>${num(t.entry)}</td><td class="ss-mute">${num(t.stop0)} / ${num(t.t1)} / ${num(t.t2)}</td><td>${won(t.cost, false)}</td><td class="ss-ex">${t.exits.map((x) => `${x.t} ${EXIT[x.why] || x.why} ${num(x.price)}`).join("<br>")}</td><td class="${cls(t.pnl)}">${won(t.pnl)}<br><small>${pctS(t.ret)}</small></td></tr>`).join("") || `<tr><td colspan="9">${T("이 계좌는 거래가 없었습니다.", "No trades in this account.")}</td></tr>`}</tbody>`;
+      tr.map((t, k) => `<tr data-k="${k}"><td>${t.t}</td><td class="nm">${esc(t.name)}</td><td>${WIN[t.win] || t.win}</td><td>${esc(pat(t.patternName))}</td><td>${t.legs && t.legs.length > 1 ? t.legs.map((l, k) => `<span class="ss-leg">${k + 1}${T("차", "")} ${l.t} ${num(l.price)}</span>`).join("<br>") + `<br><small class="ss-mute">${T("평균", "avg")} ${num(Math.round(t.avg))}</small>` : num(t.entry) + (t.legs ? ` <small class="ss-mute">(${T("1차만", "1st only")})</small>` : "")}</td><td class="ss-mute">${num(t.stop0)} / ${num(t.t1)} / ${num(t.t2)}</td><td>${won(t.cost, false)}</td><td class="ss-ex">${t.exits.map((x) => `${x.t} ${EXIT[x.why] || x.why} ${num(x.price)}`).join("<br>")}</td><td class="${cls(t.pnl)}">${won(t.pnl)}<br><small>${pctS(t.ret)}</small></td></tr>`).join("") || `<tr><td colspan="9">${T("이 계좌는 거래가 없었습니다.", "No trades in this account.")}</td></tr>`}</tbody>`;
     $("ssTrades").onclick = (e) => {
       const r = e.target.closest("tr[data-k]"); if (!r) return;
       const t = tr[+r.dataset.k]; S.code = t.code; S.pxKey = null; renderStocks();
@@ -387,7 +417,8 @@
     if (S.events) return S.events;
     const ev = [];
     for (const t of trades()) {
-      ev.push({ t: t.t, kind: "buy", tr: t, price: t.entry, qty: t.qty });
+      if (t.legs) for (const [k, l] of t.legs.entries()) ev.push({ t: l.t, kind: "buy", leg: k + 1, tr: t, price: l.price, qty: l.qty });
+      else ev.push({ t: t.t, kind: "buy", tr: t, price: t.entry, qty: t.qty });
       for (const x of t.exits) ev.push({ t: x.t, kind: x.why, tr: t, price: x.price, qty: x.qty, pnl: x.pnl });
     }
     ev.sort((a, b) => a.t.localeCompare(b.t) || (a.kind === "buy" ? 1 : -1));
@@ -426,7 +457,7 @@
         C.candles.setData(upto.map((r) => ({ time: tsOf(r[0]), open: r[1], high: r[2], low: r[3], close: r[4] })));
         C.vol.setData(upto.map((r) => ({ time: tsOf(r[0]), value: r[5], color: r[4] >= r[1] ? "rgba(229,72,77,.4)" : "rgba(62,123,250,.4)" })));
         const mk = events().filter((e) => e.tr.code === S.code && e.t <= now).map((e) => e.kind === "buy"
-          ? { time: tsOf(e.t), position: "belowBar", color: "#e5484d", shape: "arrowUp", text: T("매수", "Buy") }
+          ? { time: tsOf(e.t), position: "belowBar", color: "#e5484d", shape: "arrowUp", text: e.leg ? `${T("매수", "Buy")}${e.leg}` : T("매수", "Buy") }
           : { time: tsOf(e.t), position: "aboveBar", color: e.pnl >= 0 ? "#16c784" : "#3e7bfa", shape: "arrowDown", text: EXIT[e.kind] || e.kind });
         mk.sort((x, y) => x.time - y.time);
         C.candles.setMarkers(mk);
@@ -455,7 +486,7 @@
     $("ssHold").onclick = (e) => { const b = e.target.closest("[data-code]"); if (b) { S.code = b.dataset.code; S.pxKey = null; renderStocks(); draw(); } };
     const ev = events().filter((e) => e.t <= now).slice(-12).reverse();
     $("ssLog").innerHTML = ev.map((e) => e.kind === "buy"
-      ? `<li><span class="ss-mute">${e.t}</span> <b class="ss-up">${T("매수", "BUY")}</b> ${esc(e.tr.name)} ${num(e.price)} × ${num(e.qty)} <span class="ss-mute">${esc(pat(e.tr.patternName))}</span></li>`
+      ? `<li><span class="ss-mute">${e.t}</span> <b class="ss-up">${T("매수", "BUY")}${e.leg ? ` ${e.leg}${T("차", "")}` : ""}</b> ${esc(e.tr.name)} ${num(e.price)} × ${num(e.qty)} <span class="ss-mute">${esc(pat(e.tr.patternName))}</span></li>`
       : `<li><span class="ss-mute">${e.t}</span> <b class="${e.pnl >= 0 ? "ss-gn" : "ss-dn"}">${EXIT[e.kind] || e.kind}</b> ${esc(e.tr.name)} ${num(e.price)} × ${num(e.qty)} <span class="${cls(e.pnl)}">${won(e.pnl)}</span></li>`).join("") || `<li class="ss-mute">${T("아직 체결 없음", "No fills yet")}</li>`;
   }
 
@@ -463,8 +494,9 @@
     const out = [];
     for (const t of trades()) {
       if (t.t > now) continue;
-      let qty = t.qty, stop = t.stop0;
-      for (const x of t.exits) if (x.t <= now) { qty -= x.qty; if (x.why === "t1") stop = t.entry; }
+      let qty = t.legs ? t.legs.filter((l) => l.t <= now).reduce((a, l) => a + l.qty, 0) : t.qty, stop = t.stop0;
+      if (t.legs) t.legs.forEach((l, k) => { if (l.t <= now && k > 0) stop = Math.max(stop, k === 1 ? t.legs[0].price : Math.ceil(t.avg)); });
+      for (const x of t.exits) if (x.t <= now) { qty -= x.qty; if (x.why === "t1") stop = t.legs ? Math.max(stop, Math.ceil(t.avg)) : t.entry; }
       // 매수한 바로 그 분에 청산된 경우 포함 처리
       if (qty > 0) out.push({ tr: t, qty, stop });
     }
