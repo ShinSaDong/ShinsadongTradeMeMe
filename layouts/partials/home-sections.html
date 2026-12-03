@@ -45,7 +45,8 @@
     <a class="more" href="{{ "posts/" | relLangURL }}">{{ cond $ko "전체 글 →" "All posts →" }}</a>
   </section>
 </div>
-<script id="popTitles" type="application/json">{ {{- range $i, $p := $posts }}{{ if $i }},{{ end }}{{ $p.RelPermalink | jsonify }}:{{ $p.Title | jsonify }}{{ end -}} }</script>
+{{- $titles := dict -}}{{- range $posts -}}{{- $titles = merge $titles (dict .RelPermalink .Title) -}}{{- end -}}
+<script id="popTitles" type="application/json">{{ $titles | jsonify | safeJS }}</script>
 
 <section class="author-box big">
   <div class="avatar">S</div>
