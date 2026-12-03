@@ -31,11 +31,13 @@ async function getJson(url) {
 
 // 1) 09:30 코스피 외국인 순매수 (사이트 1분 수급 저장소)
 let frg = null, frgSource = null, market = { kospi: null, kosdaq: null, frgClose: null };
+let frgSeries = null; // ② 게이트용: [[분, 코스피 외국인 누적(억원)], ...]
 try {
   const f = await getJson(`${SITE}/api/flow?date=${day}&step=1`);
   const snaps = (f.snaps || []).filter((s) => s.markets && s.markets[rule.dayType.market]);
   const at = snaps.filter((s) => s.slot <= rule.dayType.slot).at(-1);
   if (at && at.slot >= "0920") { frg = at.markets[rule.dayType.market].deal?.frg ?? null; frgSource = `${at.slot.slice(0, 2)}:${at.slot.slice(2)} 스냅샷`; }
+  frgSeries = snaps.map((s) => [(+s.slot.slice(0, 2)) * 60 + (+s.slot.slice(2, 4)), s.markets[rule.dayType.market].deal?.frg ?? null]).filter((x) => x[1] !== null);
   const last = snaps.at(-1);
   if (last) market = { kospi: last.markets.KOSPI?.rate ?? null, kosdaq: last.markets.KOSDAQ?.rate ?? null, frgClose: last.markets.KOSPI?.deal?.frg ?? null };
   console.log(`  외국인 ${rule.dayType.slot}: ${frg} 억원 (${frgSource || "없음"}), 스냅샷 ${snaps.length}개`);
@@ -53,10 +55,27 @@ if (frg === null && isToday) {
 }
 
 // 2) 거래대금 상위 종목
+// SIM_REUSE=1 이면 그날 저장된 종목 후보(picks)를 그대로 써서 다시 계산(규칙 비교용). 저장 후보가 없는 시간대만 지금 순위로 채움
+let fixedPicks = null;
+const prevUrl = new URL(`${iso}.json`, OUT);
+if (process.env.SIM_REUSE === "1" && existsSync(prevUrl)) {
+  const prev = JSON.parse(readFileSync(prevUrl, "utf8"));
+  fixedPicks = prev.picks || null;
+  if (prev.universeNote) var prevNote = prev.universeNote;
+  if (frg === null && prev.frg !== undefined) { frg = prev.frg; frgSource = prev.frgSource; market = prev.market || market; }
+}
 const all = await fetchRanking();
-const uni = all.filter((s) => rule.universe.etf || s.type === "stock")
+let uni = all.filter((s) => rule.universe.etf || s.type === "stock")
   .sort((a, b) => (b[rule.universe.by] || 0) - (a[rule.universe.by] || 0))
   .slice(0, rule.universe.n);
+if (fixedPicks) {
+  const need = Object.keys(rule.windows).some((w) => !Array.isArray(fixedPicks[w]));
+  const keep = new Map();
+  for (const l of Object.values(fixedPicks)) for (const p of l) keep.set(p.code, { code: p.code, name: p.name, type: "stock" });
+  if (need) for (const s of uni) keep.set(s.code, s);
+  uni = [...keep.values()];
+  console.log(`  저장된 후보 재사용: ${Object.entries(fixedPicks).map(([w, l]) => w + " " + l.length).join(", ")}${need ? " + 빈 시간대는 지금 순위" : ""}`);
+}
 console.log(`  종목 ${uni.length}개 (${isToday ? "오늘 순위" : "실행 시점 순위 — 근사"})`);
 
 // 3) 1분 봉
@@ -78,11 +97,12 @@ for (let i = 0; i < uni.length; i += 5) {
 if (stocks.length < 10) { console.log(`분봉이 있는 종목이 ${stocks.length}개뿐이라 건너뜁니다 (휴장일?)`); return; }
 
 // 4) 시뮬레이션
-const res = simulateDay({ date: iso, rule, frg, frgSource, market, stocks });
+const res = simulateDay({ date: iso, rule, frg, frgSource, market, stocks, frgSeries, fixedPicks });
 res.generatedAt = new Date().toISOString();
-res.universeNote = isToday ? null : "past";
+res.universeNote = fixedPicks ? (typeof prevNote !== "undefined" ? prevNote : null) : (isToday ? null : "past");
+if (fixedPicks) res.rerun = "v2-compare";
 writeFileSync(new URL(`${iso}.json`, OUT), JSON.stringify(res));
-for (const a of res.accounts) console.log(`  ${a.tf}분봉: ${a.trades}건 · ${a.pnl.toLocaleString()}원 (${a.ret}%)`);
+for (const [id, v] of Object.entries(res.variants || {})) console.log(`  ${id}: ` + v.accounts.map((a) => `${a.tf}분 ${a.trades}건 ${a.pnl.toLocaleString()}원`).join(" · "));
 
 // 5) 목록·규칙
 const idxUrl = new URL("index.json", OUT);
@@ -91,6 +111,8 @@ idx.days = idx.days.filter((d) => d.date !== iso);
 idx.days.push({
   date: iso, ruleVersion: res.ruleVersion, dayType: res.dayType, frg: res.frg, kospi: res.market?.kospi ?? null,
   accounts: res.accounts.map((a) => ({ tf: a.tf, pnl: a.pnl, ret: a.ret, trades: a.trades, winRate: a.winRate })),
+  primary: res.primary,
+  variants: Object.fromEntries(Object.entries(res.variants || {}).map(([id, v]) => [id, v.accounts.map((a) => ({ tf: a.tf, pnl: a.pnl, ret: a.ret, trades: a.trades, winRate: a.winRate, mdd: a.mdd }))])),
 });
 idx.days.sort((a, b) => b.date.localeCompare(a.date));
 idx.updated = res.generatedAt;

@@ -1,27 +1,91 @@
 {
-  "version": "v1",
-  "updated": "2026-11-30",
+  "version": "v2",
+  "updated": "2026-12-03",
   "capital": 100000000,
   "perTrade": 10000000,
   "maxPositions": 5,
   "feeBuyPct": 0.015,
   "feeSellPct": 0.215,
-  "universe": { "n": 50, "by": "value", "etf": false },
+  "universe": {
+    "n": 50,
+    "by": "value",
+    "etf": false
+  },
   "dayType": {
     "slot": "0930",
     "market": "KOSPI",
     "buyIf": "foreign > 0",
     "sellIf": "foreign < 0"
   },
-  "pick": { "top": 10, "minBuyRatio": 0.55 },
+  "pick": {
+    "top": 10,
+    "minBuyRatio": 0.55
+  },
   "windows": {
-    "morning":   { "pick": ["0900", "0915"], "trade": ["0915", "1030"] },
-    "lunch":     { "pick": ["1100", "1130"], "trade": ["1130", "1300"] },
-    "afternoon": { "pick": ["1300", "1330"], "trade": ["1330", "1430"] }
+    "morning": {
+      "pick": [
+        "0900",
+        "0915"
+      ],
+      "trade": [
+        "0915",
+        "1030"
+      ]
+    },
+    "lunch": {
+      "pick": [
+        "1100",
+        "1130"
+      ],
+      "trade": [
+        "1130",
+        "1300"
+      ]
+    },
+    "afternoon": {
+      "pick": [
+        "1300",
+        "1330"
+      ],
+      "trade": [
+        "1330",
+        "1430"
+      ]
+    }
   },
   "plans": {
-    "buy":  { "windows": ["morning", "lunch", "afternoon"], "tfs": [1, 3, 5] },
-    "sell": { "windows": ["morning"], "tfs": [1] }
+    "buy": {
+      "windows": [
+        "morning",
+        "lunch",
+        "afternoon"
+      ],
+      "tfs": [
+        1,
+        3,
+        5
+      ]
+    },
+    "sell": {
+      "windows": [
+        "morning"
+      ],
+      "tfs": [
+        1
+      ]
+    },
+    "gated": {
+      "windows": [
+        "morning",
+        "lunch",
+        "afternoon"
+      ],
+      "tfs": [
+        1,
+        3,
+        5
+      ]
+    }
   },
   "closeAt": "1520",
   "whatIfLossLimitPct": 1,
@@ -31,6 +95,57 @@
       "ver": "v1",
       "ko": "첫 규칙. 09:30 코스피 외국인 순매수가 +면 매수세 강한 날(아침·점심·오후, 1/3/5분봉), −면 매도세 강한 날(아침만, 1분봉). 시간대마다 직전 구간 거래량·매수 우세 상위 10종목만 매매. 1억 중 1회 1천만원, 동시 최대 5종목.",
       "en": "First rule set. If KOSPI foreign net buying at 09:30 is positive it is a strong-buy day (morning, lunch and afternoon windows; 1/3/5-minute bars); if negative, a strong-sell day (morning only; 1-minute bars). In each window only the top 10 stocks by volume with buy-side dominance in the preceding interval are traded. KRW 100M capital, KRW 10M per trade, up to 5 positions at once."
+    },
+    {
+      "date": "2026-12-03",
+      "ver": "v2",
+      "ko": "규칙 3가지를 같은 날 함께 돌려 비교합니다. ① 기본(그대로) ② 장중 외국인 수급 감시로 매매 시작·정지(10분 −300억 이하·누적 순매도 전환 시 정지, 10분 +100억 이상·누적 순매수면 재개) ③ ②에 3분할 매수(34%·33%·33%, 2차 +0.5R·3차 +1R에서 거래량 동반 시 추가, 추가 후 손절선 본전·평균단가로 상향). 대표 결과는 ③. 지난 거래일도 그날 종목 후보를 그대로 써서 다시 계산했습니다.",
+      "en": "Three rule sets now run side by side every day. ① Base (unchanged). ② Intraday foreign-flow start/stop (pause when 10-min foreign net ≤ −KRW 30B or the day's total turns negative; resume at ≥ +KRW 10B with a positive total). ③ ② plus a 3-split entry (34/33/33%; adds at +0.5R and +1R with volume; stop raised to breakeven, then average cost). The headline result is ③. Past days were recomputed with their original candidate lists."
     }
-  ]
+  ],
+  "primary": "r3",
+  "variants": {
+    "r1": {
+      "ko": "① 기본",
+      "en": "① Base",
+      "gate": false,
+      "split": false,
+      "descKo": "09:30 외국인 순매수로 그날 시간대·분봉을 정하고, 신호가 나오면 1회 1,000만원을 한 번에 매수",
+      "descEn": "The 09:30 foreign net sets the day's windows and bars; on a signal, buy KRW 10M in one go"
+    },
+    "r2": {
+      "ko": "② +외인 정지",
+      "en": "② +Flow pause",
+      "gate": true,
+      "split": false,
+      "descKo": "①에 장중 외국인 수급 감시를 더함. 최근 10분 외국인 순매수가 −300억 이하로 빠지거나 누적이 순매도로 돌면 새 진입 정지, 10분 +100억 이상 다시 사고 누적이 순매수면 재개(매도일도 이때 시작)",
+      "descEn": "① plus intraday foreign-flow watch. Pause new entries when 10-min foreign net ≤ −KRW 30B or the day's total turns negative; resume when 10-min ≥ +KRW 10B with a positive total (even on sell days)"
+    },
+    "r3": {
+      "ko": "③ +3분할",
+      "en": "③ +3-split",
+      "gate": true,
+      "split": true,
+      "descKo": "②에 3분할 매수를 더함. 신호 때 1/3(34%), 1차 매수가 +0.5R에서 거래량이 붙으면 1/3, +1R에서 다시 1/3. 2차 후 손절선은 1차 매수가(본전), 3차 후엔 평균 단가로 올림. 물타기(내려갈 때 추가)는 하지 않음",
+      "descEn": "② plus a 3-split entry. Buy 1/3 (34%) on the signal, another 1/3 when price is +0.5R above the first fill with volume, and the last 1/3 at +1R. After the 2nd buy the stop moves to the first fill (breakeven); after the 3rd, to the average cost. Never add on the way down"
+    }
+  },
+  "gate": {
+    "lookback": 10,
+    "stopBelow": -300,
+    "resumeAbove": 100,
+    "cumFloor": 0
+  },
+  "split": {
+    "weights": [
+      0.34,
+      0.33,
+      0.33
+    ],
+    "add2R": 0.5,
+    "add3R": 1.0,
+    "volMult": 1.0,
+    "volLookback": 10,
+    "lastAddBeforeMin": 30
+  }
 }

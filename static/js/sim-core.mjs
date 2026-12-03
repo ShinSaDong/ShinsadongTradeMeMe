@@ -23,6 +23,32 @@ export function dayTypeOf(frg) {
   return frg >= 0 ? "buy" : "sell";
 }
 
+// ② 외국인 수급 시작/정지 게이트 (규칙 v2)
+// frgSeries: [[분(0~1439), 코스피 외국인 누적 순매수(억원)], ...] — 사이트 1분 수급 저장값
+// 처음 상태: 매수일이면 '매매', 매도일이면 '정지'. 매 분마다 최근 lookback분 변화(d)로 판단:
+//   매매 중 → d ≤ stopBelow 이거나 누적이 cumFloor 아래로 내려가면 '정지'(새 진입·추가 매수 금지, 보유분은 손절·목표대로)
+//   정지 중 → d ≥ resumeAbove 이고 누적 ≥ 0 이면 다시 '매매'(매도일이라도 이때부터 시작)
+export function buildGate(frgSeries, dayType, cfg) {
+  if (!cfg || !Array.isArray(frgSeries) || frgSeries.length < 5) return null;
+  const F = new Array(931).fill(undefined);
+  for (const [m, v] of frgSeries) if (m >= 0 && m <= 930 && v !== null && v !== undefined && isFinite(v)) F[m] = v;
+  for (let m = 1; m <= 930; m++) if (F[m] === undefined && F[m - 1] !== undefined) F[m] = F[m - 1];
+  const lb = cfg.lookback || 10;
+  let on = dayType === "buy";
+  const gate = new Uint8Array(931 - 540);
+  const log = [];
+  for (let m = 540; m <= 930; m++) {
+    const f = F[m], f0 = F[m - lb];
+    if (f !== undefined && f0 !== undefined && m >= 555) {
+      const d = f - f0;
+      if (on && (d <= cfg.stopBelow || (cfg.cumFloor !== undefined && f < cfg.cumFloor))) { on = false; log.push({ t: fmtHm(m), on: false, d: Math.round(d), cum: Math.round(f) }); }
+      else if (!on && d >= cfg.resumeAbove && f >= 0) { on = true; log.push({ t: fmtHm(m), on: true, d: Math.round(d), cum: Math.round(f) }); }
+    }
+    gate[m - 540] = on ? 1 : 0;
+  }
+  return { gate, log, init: dayType === "buy" };
+}
+
 // 구간 [from, to) 1분 봉의 거래대금·매수 우세 비율(틱 규칙)
 export function flowStats(bars, from, to) {
   const a = hm2min(from), b = hm2min(to);
@@ -54,7 +80,9 @@ export function pickStocks(stocks, win, rule) {
 }
 
 // 한 계좌(한 분봉) 시뮬레이션
-export function runAccount({ stocks, picks, windows, tf, rule, lossLimitPct = null }) {
+export function runAccount({ stocks, picks, windows, tf, rule, lossLimitPct = null, gate = null, split = null }) {
+  const gateOn = (m) => !gate || gate[m - 540] === 1;
+  const W0 = split ? split.weights[0] : 1;
   const byCode = new Map(stocks.map((s) => [s.code, s]));
   const minuteIdx = new Map(); // code -> Map(minuteOfDay -> index)
   for (const s of stocks) {
@@ -69,6 +97,7 @@ export function runAccount({ stocks, picks, windows, tf, rule, lossLimitPct = nu
   const open = new Map(); // code -> position
   const trades = [];
   const pending = []; // {code, at(min), sig, win}
+  const addPend = []; // ③ 추가 매수 대기 {code, at, leg}
   const equity = [];
   let realized = 0;
   let halted = null;
@@ -109,12 +138,13 @@ export function runAccount({ stocks, picks, windows, tf, rule, lossLimitPct = nu
       if (o.at !== m) continue;
       pending.splice(k, 1);
       if (halted || open.has(o.code) || open.size >= rule.maxPositions || m >= closeMin) continue;
+      if (!gateOn(m)) continue;
       const s = byCode.get(o.code); const i = minuteIdx.get(o.code).get(m);
       if (i === undefined) continue;
       const px = s.bars[i].o;
       const p = o.sig.plan;
       if (!(px > p.stop)) continue;
-      const qty = Math.floor(Math.min(rule.perTrade, cash / (1 + fb)) / px);
+      const qty = Math.floor(Math.min(rule.perTrade * W0, cash / (1 + fb)) / px);
       if (qty <= 0) continue;
       const cost = qty * px * (1 + fb);
       cash -= cost;
@@ -122,8 +152,30 @@ export function runAccount({ stocks, picks, windows, tf, rule, lossLimitPct = nu
         code: o.code, name: s.name, tf, win: o.win, pattern: o.sig.id, patternName: o.sig.name, score: o.sig.finalScore,
         sigT: fmtHm(m - 1), t: fmtHm(m), entry: px, stop: p.stop, stop0: p.stop, t1: p.target1, t2: p.target2,
         riskPct: +p.riskPct.toFixed(2), qty, qty0: qty, cost: Math.round(cost), half: false, exits: [], pnl: 0,
+        ...(split ? { legs: [{ t: fmtHm(m), price: px, qty }], avg: px, R: px - p.stop } : {}),
       });
       maxPos = Math.max(maxPos, open.size);
+    }
+    // 1-2) ③ 추가 매수 체결 (신호 다음 1분 봉 시가) — 1차 목표 전, 매매 시간·게이트 안에서만
+    for (let k = addPend.length - 1; k >= 0; k--) {
+      const o = addPend[k];
+      if (o.at !== m) continue;
+      addPend.splice(k, 1);
+      const pos = open.get(o.code);
+      if (!pos || pos.half || pos.legs.length !== o.leg - 1 || halted || m >= closeMin || !gateOn(m)) continue;
+      const s = byCode.get(o.code); const i = minuteIdx.get(o.code).get(m);
+      if (i === undefined) continue;
+      const px = s.bars[i].o;
+      if (!(px < pos.t1) || !(px > pos.stop)) continue;
+      const qty = Math.floor(Math.min(rule.perTrade * split.weights[o.leg - 1], cash / (1 + fb)) / px);
+      if (qty <= 0) continue;
+      const cost = qty * px * (1 + fb);
+      cash -= cost;
+      pos.legs.push({ t: fmtHm(m), price: px, qty });
+      pos.qty += qty; pos.qty0 += qty; pos.cost = Math.round(pos.cost + cost);
+      pos.avg = pos.legs.reduce((a, l) => a + l.price * l.qty, 0) / pos.qty0;
+      // 손절선 끌어올리기: 2차 후 = 1차 매수가(본전), 3차 후 = 평균 단가
+      pos.stop = Math.max(pos.stop, o.leg === 2 ? pos.legs[0].price : Math.ceil(pos.avg));
     }
     // 2) 보유 종목 청산 점검 (같은 봉에서 손절·목표가 함께 닿으면 손절 먼저 — 보수적)
     for (const pos of [...open.values()]) {
@@ -132,13 +184,13 @@ export function runAccount({ stocks, picks, windows, tf, rule, lossLimitPct = nu
       const b = s.bars[i];
       if (b.l <= pos.stop) {
         const px = Math.min(pos.stop, b.o);
-        sellPart(pos, pos.qty, px, m, pos.half ? "breakeven" : "stop");
+        sellPart(pos, pos.qty, px, m, pos.half || (pos.legs && pos.stop >= pos.legs[0].price) ? "breakeven" : "stop");
         closePos(pos); continue;
       }
       if (!pos.half && b.h >= pos.t1) {
         const q = Math.floor(pos.qty / 2);
         if (q > 0) sellPart(pos, q, pos.t1, m, "t1");
-        pos.half = true; pos.stop = pos.entry;
+        pos.half = true; pos.stop = split ? Math.max(pos.stop, Math.ceil(pos.avg)) : pos.entry;
       }
       if (pos.half && b.h >= pos.t2 && pos.qty > 0) {
         sellPart(pos, pos.qty, pos.t2, m, "t2");
@@ -164,6 +216,24 @@ export function runAccount({ stocks, picks, windows, tf, rule, lossLimitPct = nu
     // 4) 신호 확인: 이 분에 tf 봉이 완성되는 종목만 (봉 끝 = 다음 분이 tf 배수)
     if (halted || m >= closeMin) continue;
     if ((m + 1) % tf !== 0) continue;
+    if (!gateOn(m)) continue;
+    // ③ 추가 매수 판단: tf 봉 마감가가 1차 매수가 + add2R·R(2차) / + add3R·R(3차) 위, 1차 목표 아래, 거래량이 최근 평균 이상
+    if (split && m < closeMin - (split.lastAddBeforeMin || 0)) {
+      for (const pos of open.values()) {
+        if (pos.half || pos.legs.length >= split.weights.length || addPend.some((a) => a.code === pos.code)) continue;
+        const s = byCode.get(pos.code); const i = minuteIdx.get(pos.code).get(m);
+        if (i === undefined || i < tf * 2) continue;
+        const c = s.bars[i].c;
+        const need = pos.legs[0].price + (pos.legs.length === 1 ? split.add2R : split.add3R) * pos.R;
+        if (!(c >= need && c < pos.t1)) continue;
+        const vNow = s.bars.slice(i - tf + 1, i + 1).reduce((a, b) => a + b.v, 0);
+        const n = split.volLookback || 10;
+        const from = Math.max(0, i - tf * (n + 1) + 1), prev = s.bars.slice(from, i - tf + 1);
+        const vAvg = prev.length ? prev.reduce((a, b) => a + b.v, 0) / (prev.length / tf) : 0;
+        if (vAvg > 0 && vNow < (split.volMult || 1) * vAvg) continue;
+        addPend.push({ code: pos.code, at: m + 1, leg: pos.legs.length + 1 });
+      }
+    }
     for (const { code, win } of active(m)) {
       if (open.has(code) || pending.some((p) => p.code === code)) continue;
       const s = byCode.get(code); const i = minuteIdx.get(code).get(m);
@@ -185,7 +255,7 @@ export function runAccount({ stocks, picks, windows, tf, rule, lossLimitPct = nu
     tf, start, end, pnl: end - start, ret: +((end / start - 1) * 100).toFixed(2),
     trades: trades.length, wins: wins.length, winRate: trades.length ? +(wins.length / trades.length * 100).toFixed(1) : null,
     pf: gl > 0 ? +(gw / gl).toFixed(2) : null, mdd: Math.round(mdd), maxPos, halted,
-    equity, list: trades.map(({ qty0, half, stop, ...t }) => ({ ...t, qty: qty0 })),
+    equity, list: trades.map(({ qty0, half, stop, R, ...t }) => ({ ...t, qty: qty0, ...(t.avg ? { avg: Math.round(t.avg * 100) / 100 } : {}) })),
   };
 }
 
@@ -278,19 +348,70 @@ export function explain({ dayType, frg, market, accounts, whatIf, windows, tfs, 
 }
 
 // 하루 전체 실행
-export function simulateDay({ date, rule, frg, frgSource, market, stocks }) {
+// 규칙 v2부터 같은 날을 여러 규칙(variants)으로 함께 돌려 비교합니다.
+//   r1 = ① 기본(09:30 외국인 판단으로 시간대·분봉 결정)
+//   r2 = ② + 외국인 수급 시작/정지 게이트
+//   r3 = ③ + 3분할 매수
+// 화면·글에 보여 주는 대표 결과(accounts·trades·explain)는 rule.primary 규칙입니다.
+// fixedPicks: 지난 날짜를 다시 돌릴 때 그날 저장된 종목 후보를 그대로 쓰기 위한 값(시간대별 [{code,...}])
+export function simulateDay({ date, rule, frg, frgSource, market, stocks, frgSeries = null, fixedPicks = null }) {
   const dayType = dayTypeOf(frg) || "sell";
-  const plan = rule.plans[dayType];
+  const vdefs = rule.variants || { r1: { gate: false, split: false } };
+  const primary = vdefs[rule.primary] ? rule.primary : Object.keys(vdefs)[0];
+  const G = buildGate(frgSeries, dayType, rule.gate);
+  const have = new Set(stocks.map((s) => s.code));
   const picks = {};
-  for (const w of plan.windows) picks[w] = pickStocks(stocks, rule.windows[w], rule);
-  const accounts = plan.tfs.map((tf) => runAccount({ stocks, picks, windows: plan.windows, tf, rule }));
+  for (const w of Object.keys(rule.windows)) {
+    if (fixedPicks && Array.isArray(fixedPicks[w])) picks[w] = fixedPicks[w].filter((p) => have.has(p.code));
+    else picks[w] = pickStocks(stocks, rule.windows[w], rule);
+  }
+  const planOf = (v) => (v.gate && G && rule.plans.gated) ? rule.plans.gated : rule.plans[dayType];
+  const runs = {};
+  for (const [id, v] of Object.entries(vdefs)) {
+    const plan = planOf(v);
+    const opt = { gate: v.gate && G ? G.gate : null, split: v.split ? rule.split : null };
+    runs[id] = { plan, opt, accounts: plan.tfs.map((tf) => runAccount({ stocks, picks, windows: plan.windows, tf, rule, ...opt })) };
+  }
+  const P = runs[primary];
+  const plan = P.plan, accounts = P.accounts;
   const whatIf = rule.whatIfLossLimitPct
-    ? plan.tfs.map((tf) => { const r = runAccount({ stocks, picks, windows: plan.windows, tf, rule, lossLimitPct: rule.whatIfLossLimitPct }); return { tf, limitPct: rule.whatIfLossLimitPct, pnl: r.pnl, ret: r.ret, trades: r.trades, halted: r.halted }; })
+    ? plan.tfs.map((tf) => { const r = runAccount({ stocks, picks, windows: plan.windows, tf, rule, lossLimitPct: rule.whatIfLossLimitPct, ...P.opt }); return { tf, limitPct: rule.whatIfLossLimitPct, pnl: r.pnl, ret: r.ret, trades: r.trades, halted: r.halted }; })
     : [];
   const ex = explain({ dayType, frg, market, accounts, whatIf, windows: plan.windows, tfs: plan.tfs, capital: rule.capital });
+  const summ = (a) => ({ tf: a.tf, pnl: a.pnl, ret: a.ret, trades: a.trades, winRate: a.winRate, pf: a.pf, mdd: a.mdd });
+  const variants = Object.fromEntries(Object.entries(runs).map(([id, r]) => [id, { windows: r.plan.windows, tfs: r.plan.tfs, accounts: r.accounts.map(summ) }]));
+  // 규칙별 비교 한 줄 (같은 분봉끼리)
+  const ids = Object.keys(runs);
+  if (ids.length > 1) {
+    const vn = (id) => (vdefs[id].ko || id);
+    const vnE = (id) => (vdefs[id].en || id);
+    for (const tf of [1, 3, 5]) {
+      const row = ids.map((id) => [id, runs[id].accounts.find((a) => a.tf === tf)]).filter((x) => x[1]);
+      if (row.length < 2) continue;
+      ex.ko.law.push(`규칙별 ${tf}분봉: ` + row.map(([id, a]) => `${vn(id)} ${won(a.pnl)}`).join(" · ") + ".");
+      ex.en.law.push(`By rule, ${tf}-min: ` + row.map(([id, a]) => `${vnE(id)} ${wonEn(a.pnl)}`).join(" · ") + ".");
+    }
+  }
+  if (G) {
+    const offs = [];
+    let cur = null;
+    for (let m = 555; m <= 920; m++) {
+      const on = G.gate[m - 540] === 1;
+      if (!on && !cur) cur = { from: fmtHm(m) };
+      if (on && cur) { cur.to = fmtHm(m); offs.push(cur); cur = null; }
+    }
+    if (cur) { cur.to = "15:20"; offs.push(cur); }
+    if (offs.length) {
+      ex.ko.cause.push(`외국인 수급 정지 구간(② 규칙): ${offs.map((o) => `${o.from}~${o.to}`).join(", ")}. 이 동안 새 진입·추가 매수를 하지 않았습니다.`);
+      ex.en.cause.push(`Foreign-flow pause (rule ②): ${offs.map((o) => `${o.from}–${o.to}`).join(", ")}. No new entries or adds during these periods.`);
+    } else {
+      ex.ko.cause.push("외국인 수급 정지 구간(② 규칙): 없음 — 하루 종일 매매 가능 상태였습니다.");
+      ex.en.cause.push("Foreign-flow pause (rule ②): none — trading stayed on all day.");
+    }
+  }
 
-  // 재생용 1분 봉: 거래한 종목 + 고른 종목 중 상위 몇 개
-  const used = new Set(accounts.flatMap((a) => a.list.map((t) => t.code)));
+  // 재생용 1분 봉: 모든 규칙에서 거래한 종목 + 고른 종목 중 상위 몇 개
+  const used = new Set(Object.values(runs).flatMap((r) => r.accounts.flatMap((a) => a.list.map((t) => t.code))));
   for (const w of plan.windows) (picks[w] || []).slice(0, 3).forEach((p) => used.add(p.code));
   const bars = {};
   for (const s of stocks) {
@@ -298,12 +419,14 @@ export function simulateDay({ date, rule, frg, frgSource, market, stocks }) {
     bars[s.code] = { name: s.name, b: s.bars.filter((b) => { const m = minOf(b.ts); return m >= 540 && m <= 930; }).map((b) => [fmtHm(minOf(b.ts)), b.o, b.h, b.l, b.c, b.v]) };
   }
   return {
-    date, ruleVersion: rule.version, dayType, frg, frgSource, market,
+    date, ruleVersion: rule.version, primary, dayType, frg, frgSource, market,
     plan: { windows: plan.windows.map((w) => ({ id: w, ...rule.windows[w] })), tfs: plan.tfs },
-    params: { capital: rule.capital, perTrade: rule.perTrade, maxPositions: rule.maxPositions, closeAt: rule.closeAt, feeBuyPct: rule.feeBuyPct, feeSellPct: rule.feeSellPct },
-    picks: Object.fromEntries(Object.entries(picks).map(([w, l]) => [w, l.map((p) => ({ code: p.code, name: p.name, vol: p.vol, buyRatio: +p.buyRatio.toFixed(3), chg: +p.chg.toFixed(2) }))])),
+    params: { capital: rule.capital, perTrade: rule.perTrade, maxPositions: rule.maxPositions, closeAt: rule.closeAt, feeBuyPct: rule.feeBuyPct, feeSellPct: rule.feeSellPct, split: vdefs[primary].split ? rule.split : null },
+    picks: Object.fromEntries(Object.entries(picks).filter(([w]) => Object.values(runs).some((r) => r.plan.windows.includes(w))).map(([w, l]) => [w, l.map((p) => ({ code: p.code, name: p.name, vol: p.vol, buyRatio: +(+p.buyRatio).toFixed(3), chg: +(+p.chg).toFixed(2) }))])),
     accounts: accounts.map(({ list, ...a }) => ({ ...a, trades: a.trades })),
     trades: accounts.flatMap((a) => a.list),
+    variants,
+    gate: G ? { init: G.init, log: G.log, cfg: rule.gate } : null,
     whatIf,
     explain: { ko: ex.ko, en: ex.en },
     stats: { byPattern: ex.byPattern || [], byWindow: ex.byWindow || [], byExit: ex.byExit || [] },

@@ -13,6 +13,10 @@ on:
         description: "날짜 YYYYMMDD (비우면 오늘, 쉼표로 여러 날)"
         required: false
         default: ""
+      reuse:
+        description: "그날 저장된 종목 후보를 그대로 써서 다시 계산 (규칙 비교용, 1=예)"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -34,6 +38,7 @@ jobs:
       - name: 시뮬레이션 실행
         env:
           SIM_DATES: ${{ inputs.dates }}
+          SIM_REUSE: ${{ inputs.reuse }}
         run: node scripts/daily-sim.mjs "$SIM_DATES"
 
       - name: 결과 커밋
