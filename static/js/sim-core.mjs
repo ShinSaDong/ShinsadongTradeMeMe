@@ -175,7 +175,10 @@ export function runAccount({ stocks, picks, windows, tf, rule, lossLimitPct = nu
       pos.qty += qty; pos.qty0 += qty; pos.cost = Math.round(pos.cost + cost);
       pos.avg = pos.legs.reduce((a, l) => a + l.price * l.qty, 0) / pos.qty0;
       // 손절선 끌어올리기: 2차 후 = 1차 매수가(본전), 3차 후 = 평균 단가
-      pos.stop = Math.max(pos.stop, o.leg === 2 ? pos.legs[0].price : Math.ceil(pos.avg));
+      // split.raise: "be"(기본, 2차 후 본전·3차 후 평균단가) | "half"(2차 후 원래 손절과 본전의 중간, 3차 후 본전) | "none"
+      const rz = split.raise || "be";
+      if (rz === "be") pos.stop = Math.max(pos.stop, o.leg === 2 ? pos.legs[0].price : Math.ceil(pos.avg));
+      else if (rz === "half") pos.stop = Math.max(pos.stop, o.leg === 2 ? Math.round((pos.stop0 + pos.legs[0].price) / 2) : pos.legs[0].price);
     }
     // 2) 보유 종목 청산 점검 (같은 봉에서 손절·목표가 함께 닿으면 손절 먼저 — 보수적)
     for (const pos of [...open.values()]) {
