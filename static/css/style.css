@@ -432,3 +432,7 @@ table.data .weak { opacity: .7; }
 .ss-run { color: var(--accent); font-size: 12px; font-weight: 700; }
 .ss-prog { height: 6px; background: var(--panel-2); border-radius: 999px; overflow: hidden; margin-top: 12px; }
 .ss-prog i { display: block; height: 100%; background: var(--accent); transition: width .2s; }
+.tool-guide { line-height: 1.75; margin-top: 24px; }
+.tool-guide h2 { margin: 18px 0 8px; font-size: 18px; }
+.tool-guide h2:first-child { margin-top: 0; }
+.tool-guide ul, .tool-guide ol { padding-left: 20px; }

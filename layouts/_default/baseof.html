@@ -32,15 +32,17 @@
   {{ range .AlternativeOutputFormats -}}
   {{ printf `<link rel="%s" type="%s" href="%s" title="%s" />` .Rel .MediaType.Type .Permalink site.Title | safeHTML }}
   {{ end -}}
-  {{ with site.Params.adsenseClient }}
+  {{ if site.Language.Lang | eq "en" }}<meta name="robots" content="noindex,follow">{{ else if .Params.noindex }}<meta name="robots" content="noindex,follow">{{ end }}
+  {{ if not .Params.noads }}{{ with site.Params.adsenseClient }}
   <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client={{ . }}" crossorigin="anonymous"></script>
-  {{ end }}
+  {{ end }}{{ end }}
   {{ block "head" . }}{{ end }}
 </head>
 <body>
   {{ partial "header.html" . }}
   <main class="container {{ block "mainclass" . }}{{ end }}">
     {{ block "main" . }}{{ end }}
+    {{ if and .Params.noads .Content }}<section class="card tool-guide">{{ .Content }}</section>{{ end }}
   </main>
   {{ partial "footer.html" . }}
   {{ block "scripts" . }}{{ end }}

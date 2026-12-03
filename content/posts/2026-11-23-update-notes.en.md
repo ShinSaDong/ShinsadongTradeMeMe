@@ -2,6 +2,11 @@
 title: "Update 2026-11-23 — Official Domain, 1-min/5-min Views, Windows Alerts (Sidecar, Large Foreign/Institutional Trades)"
 date: 2026-11-23T16:50:00+09:00
 description: "The official domain shinsadongtradememe.com is live, plus 1-minute/5-minute views on the Dashboard and Market Flow, 1-minute intraday refresh, 1-minute flow storage, a better bar selector on Scalping, and Windows alerts for sidecars, large foreign/institutional trades and market mood changes."
+noindex: true
+build:
+  list: never
+sitemap:
+  disable: true
 tags: ["update", "alerts", "sidecar", "flows", "notice"]
 ---
 
