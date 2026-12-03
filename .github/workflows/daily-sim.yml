@@ -45,7 +45,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add static/data/sim
+          git add static/data/sim cache/sim-raw 2>/dev/null || git add static/data/sim
           if git diff --cached --quiet; then echo "변경 없음"; exit 0; fi
           git commit -m "sim: 일일 단타 시뮬레이션 결과 $(TZ=Asia/Seoul date +%F)"
           git pull --rebase origin main

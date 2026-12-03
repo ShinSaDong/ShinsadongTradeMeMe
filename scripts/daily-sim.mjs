@@ -5,6 +5,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { fetchRanking, fetchMinuteDay, fetchMinuteBars, kstDateStr } from "../lib/naver.js";
 import { fetchSnapshot } from "../lib/flow.js";
 import { createRequire } from "node:module";
+import { gzipSync } from "node:zlib";
 import { simulateDay, setEngine } from "../static/js/sim-core.mjs";
 setEngine(createRequire(import.meta.url)("../static/js/scalp-engine.js"));
 
@@ -95,6 +96,15 @@ for (let i = 0; i < uni.length; i += 5) {
   stocks.push(...part.filter((x) => x && x.bars.length > 30));
 }
 if (stocks.length < 10) { console.log(`분봉이 있는 종목이 ${stocks.length}개뿐이라 건너뜁니다 (휴장일?)`); return; }
+
+// 3-2) 원자료 보관: 네이버 분봉은 약 1주만 남아서, 나중에 규칙을 바꿔 다시 비교할 수 있게 저장 (사이트에는 배포 안 됨)
+try {
+  const RAW = new URL("cache/sim-raw/", root);
+  mkdirSync(RAW, { recursive: true });
+  const raw = { date: iso, frg, frgSource, market, frgSeries, fixedPicks, stocks: stocks.map((s) => ({ code: s.code, name: s.name, b: s.bars.map((b) => [b.ts, b.o, b.h, b.l, b.c, b.v]) })) };
+  writeFileSync(new URL(`${iso}.json.gz`, RAW), gzipSync(JSON.stringify(raw)));
+  console.log(`  원자료 저장: cache/sim-raw/${iso}.json.gz (${stocks.length}종목)`);
+} catch (e) { console.log("  원자료 저장 실패:", e.message); }
 
 // 4) 시뮬레이션
 const res = simulateDay({ date: iso, rule, frg, frgSource, market, stocks, frgSeries, fixedPicks });
