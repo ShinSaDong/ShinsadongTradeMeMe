@@ -32,12 +32,16 @@ async function getJson(url) {
 
 // 1) 09:30 코스피 외국인 순매수 (사이트 1분 수급 저장소)
 let frg = null, frgSource = null, market = { kospi: null, kosdaq: null, frgClose: null };
+let flowSeries = null;
 let frgSeries = null; // ② 게이트용: [[분, 코스피 외국인 누적(억원)], ...]
 try {
   const f = await getJson(`${SITE}/api/flow?date=${day}&step=1`);
   const snaps = (f.snaps || []).filter((s) => s.markets && s.markets[rule.dayType.market]);
   const at = snaps.filter((s) => s.slot <= rule.dayType.slot).at(-1);
   if (at && at.slot >= "0920") { frg = at.markets[rule.dayType.market].deal?.frg ?? null; frgSource = `${at.slot.slice(0, 2)}:${at.slot.slice(2)} 스냅샷`; }
+  // 원자료 보관용 1분 흐름: [분, 코스피 등락%, 코스피 외국인, 기관, 개인, 프로그램 전체, 선물 외국인, 코스닥 등락%, 코스닥 외국인]
+  flowSeries = snaps.map((s) => { const K = s.markets.KOSPI || {}, Q = s.markets.KOSDAQ || {}, U = s.markets.FUT || {};
+    return [(+s.slot.slice(0, 2)) * 60 + (+s.slot.slice(2, 4)), K.rate ?? null, K.deal?.frg ?? null, K.deal?.ins ?? null, K.deal?.ind ?? null, K.prog?.total ?? null, U.deal?.frg ?? null, Q.rate ?? null, Q.deal?.frg ?? null]; });
   frgSeries = snaps.map((s) => [(+s.slot.slice(0, 2)) * 60 + (+s.slot.slice(2, 4)), s.markets[rule.dayType.market].deal?.frg ?? null]).filter((x) => x[1] !== null);
   const last = snaps.at(-1);
   if (last) market = { kospi: last.markets.KOSPI?.rate ?? null, kosdaq: last.markets.KOSDAQ?.rate ?? null, frgClose: last.markets.KOSPI?.deal?.frg ?? null };
@@ -101,7 +105,7 @@ if (stocks.length < 10) { console.log(`분봉이 있는 종목이 ${stocks.lengt
 try {
   const RAW = new URL("cache/sim-raw/", root);
   mkdirSync(RAW, { recursive: true });
-  const raw = { date: iso, frg, frgSource, market, frgSeries, fixedPicks, stocks: stocks.map((s) => ({ code: s.code, name: s.name, b: s.bars.map((b) => [b.ts, b.o, b.h, b.l, b.c, b.v]) })) };
+  const raw = { date: iso, frg, frgSource, market, frgSeries, flowCols: ["min", "kospiRate", "kospiFrg", "kospiIns", "kospiInd", "progTotal", "futFrg", "kosdaqRate", "kosdaqFrg"], flowSeries, fixedPicks, stocks: stocks.map((s) => ({ code: s.code, name: s.name, b: s.bars.map((b) => [b.ts, b.o, b.h, b.l, b.c, b.v]) })) };
   writeFileSync(new URL(`${iso}.json.gz`, RAW), gzipSync(JSON.stringify(raw)));
   console.log(`  원자료 저장: cache/sim-raw/${iso}.json.gz (${stocks.length}종목)`);
 } catch (e) { console.log("  원자료 저장 실패:", e.message); }
