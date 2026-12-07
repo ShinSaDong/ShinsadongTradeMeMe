@@ -1,6 +1,6 @@
 ---
 title: "12/7 Flow Journal — Foreigners Sell ₩1.6T in Two Sessions, Yet Gainers Outnumber Losers 2.5 to 1 [Wait and See]"
-date: 2026-12-07T19:55:00+09:00
+date: 2026-12-07T19:45:00+09:00
 description: "After a 6.4% drop in the Philadelphia Semiconductor Index on Friday, KOSPI still opened +1.90%, then slid on foreign selling to close −0.34% (5,223.94). Foreigners sold as much as ₩850B intraday, and institutions, who absorbed the selling in the morning, joined in after lunch. Underneath, 626 stocks rose and only 243 fell, led by security names. Call stays at [Wait and See]."
 tags: ["flow journal", "foreign investors", "semiconductors", "security stocks", "KOSPI"]
 ---
