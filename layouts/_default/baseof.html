@@ -6,7 +6,8 @@
   <title>{{ if .IsHome }}{{ site.Title }}{{ else }}{{ .Title }} | {{ site.Title }}{{ end }}</title>
   <meta name="description" content="{{ with .Description }}{{ . }}{{ else }}{{ site.Params.description }}{{ end }}">
   <link rel="canonical" href="{{ .Permalink }}">
-  {{ if .IsTranslated }}{{ range .AllTranslations }}<link rel="alternate" hreflang="{{ .Language.Lang }}" href="{{ .Permalink }}">
+  {{/* 영문판이 noindex인 동안(indexEnglish = false)에는 hreflang 연결을 내보내지 않습니다. */}}
+  {{ if and .IsTranslated site.Params.indexEnglish }}{{ range .AllTranslations }}<link rel="alternate" hreflang="{{ .Language.Lang }}" href="{{ .Permalink }}">
   {{ end }}{{ with index (where .AllTranslations "Language.Lang" "ko") 0 }}<link rel="alternate" hreflang="x-default" href="{{ .Permalink }}">{{ end }}{{ end }}
   <script>window.TM_LANG = "{{ site.Language.Lang }}"; window.TM_HOME = "{{ site.Home.RelPermalink }}";</script>
   <script src="{{ "js/i18n.js" | relURL }}"></script>
@@ -32,7 +33,7 @@
   {{ range .AlternativeOutputFormats -}}
   {{ printf `<link rel="%s" type="%s" href="%s" title="%s" />` .Rel .MediaType.Type .Permalink site.Title | safeHTML }}
   {{ end -}}
-  {{ if site.Language.Lang | eq "en" }}<meta name="robots" content="noindex,follow">{{ else if .Params.noindex }}<meta name="robots" content="noindex,follow">{{ end }}
+  {{ if and (eq site.Language.Lang "en") (not site.Params.indexEnglish) }}<meta name="robots" content="noindex,follow">{{ else if .Params.noindex }}<meta name="robots" content="noindex,follow">{{ end }}
   {{ if not .Params.noads }}{{ with site.Params.adsenseClient }}
   <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client={{ . }}" crossorigin="anonymous"></script>
   {{ end }}{{ end }}

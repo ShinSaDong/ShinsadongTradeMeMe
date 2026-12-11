@@ -28,6 +28,9 @@ summaryLength = 40
   gaMeasurementId = "G-CFR191LJR5"
   # Cloudflare Web Analytics 토큰 (비어 있으면 안 넣음)
   cfBeaconToken = ""
+  # 영문판 검색 노출. false면 영문 페이지에 noindex를 붙이고 사이트맵·hreflang에서 뺍니다.
+  # 애드센스 승인 뒤 영문판도 검색에 내보내려면 true로 바꾸세요.
+  indexEnglish = false
   naverSiteVerification = "7e17bc4597598ef89d19a1529218f1bde2085ac9"
   [params.adsenseSlots]
     post_inarticle = ""
