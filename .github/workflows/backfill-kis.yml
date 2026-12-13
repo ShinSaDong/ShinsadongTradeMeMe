@@ -1,0 +1,60 @@
+# 지난 날짜 단타 시뮬레이션 채우기 (한국투자증권 분봉)
+# - 네이버 분봉이 사라진 오래된 날짜(약 1주 이전)를 한국투자증권 '주식일별분봉조회'로 다시 돌립니다.
+# - 필요: 저장소 Settings → Secrets and variables → Actions 에 KIS_APP_KEY, KIS_APP_SECRET (실전 계좌 앱키)
+# - commit 을 비워 두면 결과를 커밋하지 않고 실행 요약과 결과 파일(아티팩트)만 남깁니다. 확인 뒤 commit=1 로 다시 실행.
+name: 지난 날짜 시뮬레이션 채우기 (한국투자증권)
+
+on:
+  workflow_dispatch:
+    inputs:
+      dates:
+        description: "날짜 YYYYMMDD (쉼표로 여러 날)"
+        required: true
+        default: "20261102,20261103,20261104,20261105,20261106,20261109,20261110,20261111,20261112,20261113,20261116,20261117,20261118,20261119,20261120"
+      commit:
+        description: "결과를 사이트에 반영 (1=예, 비우면 미리보기만)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-sim
+  cancel-in-progress: false
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: 시뮬레이션 실행
+        env:
+          KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
+          KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
+          SIM_DATES: ${{ inputs.dates }}
+        run: node scripts/backfill-kis.mjs "$SIM_DATES"
+
+      - name: 결과 파일 보관 (미리보기)
+        uses: actions/upload-artifact@v4
+        with:
+          name: backfill-sim
+          path: static/data/sim/
+          retention-days: 7
+
+      - name: 결과 커밋
+        if: ${{ inputs.commit == '1' }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add static/data/sim cache/sim-raw
+          if git diff --cached --quiet; then echo "변경 없음"; exit 0; fi
+          git commit -m "sim: 지난 날짜 채우기 (한국투자증권 분봉) ${{ inputs.dates }}"
+          git pull --rebase origin main
+          git push
