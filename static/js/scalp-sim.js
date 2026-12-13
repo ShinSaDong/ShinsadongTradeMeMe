@@ -12,8 +12,8 @@
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const WIN = { morning: T("아침", "Morning"), lunch: T("점심", "Lunch"), afternoon: T("오후", "Afternoon") };
-  const EXIT = { stop: T("손절", "Stop"), breakeven: T("본전", "Breakeven"), t1: T("1차 익절", "Target 1"), t2: T("2차 익절", "Target 2"), time: T("15:20 정리", "15:20 close") };
-  const PAT_EN = { "페이크 이탈": "Fake breakdown", "진짜 지지": "True support", "장대 윗꼬리": "Long upper wick", "시초가 범위 돌파": "Opening range breakout", "이평선 눌림": "MA pullback", "전고 돌파": "Prior-high breakout", "전고 재돌파": "Prior-high re-break" };
+  const EXIT = { stop: T("손절", "Stop"), breakeven: T("본전", "Breakeven"), t1: T("1차 익절", "Target 1"), t2: T("2차 익절", "Target 2"), time: T("15:20 정리", "15:20 close"), grid_tp: T("VI 익절", "VI take profit"), grid_stop: T("VI 손절", "VI stop") };
+  const PAT_EN = { "페이크 이탈": "Fake breakdown", "진짜 지지": "True support", "장대 윗꼬리": "Long upper wick", "시초가 범위 돌파": "Opening range breakout", "이평선 눌림": "MA pullback", "전고 돌파": "Prior-high breakout", "전고 재돌파": "Prior-high re-break", "VI 분할매수": "VI grid" };
   const pat = (n) => (EN ? PAT_EN[n] || n : n);
   const WD = EN ? ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] : ["일", "월", "화", "수", "목", "금", "토"];
 
@@ -85,14 +85,17 @@
     renderCompare();
   }
 
-  // ---------- 규칙 ①②③ 비교표 (저장된 날짜 전체) ----------
-  const VIDS = ["r1", "r2", "r3"];
+  // ---------- 규칙별 비교표 (저장된 날짜 전체) ----------
+  const VIDS_ALL = ["r1", "r2", "r3", "r4"];
+  const VMARK = { r1: "①", r2: "②", r3: "③", r4: "④" };
+  const vids = () => VIDS_ALL.filter((id) => !S.rules || !S.rules.variants || S.rules.variants[id]);
   const vName = (id) => { const v = S.rules && S.rules.variants && S.rules.variants[id]; return v ? (EN ? v.en : v.ko) : id; };
   function renderCompare() {
     const el = $("simCmp"); if (!el) return;
     const days = S.idx.days.filter((d) => d.variants && d.variants.r1);
     if (!days.length) { el.innerHTML = `<div class="sub">${T("규칙별 비교 결과를 만드는 중입니다.", "Rule comparison is being prepared.")}</div>`; return; }
     const tfs = [1, 3, 5];
+    const VIDS = vids();
     const tot = {}; // id|tf -> {pnl, up, n, trades}
     for (const d of days) for (const id of VIDS) for (const a of (d.variants[id] || [])) {
       const k = id + "|" + a.tf; const t = (tot[k] = tot[k] || { pnl: 0, up: 0, n: 0, trades: 0, worst: 0 });
@@ -102,12 +105,12 @@
     const cell = (id, tf) => { const t = tot[id + "|" + tf]; if (!t) return `<td class="ss-mute">-</td>`; return `<td class="${t.pnl === best[tf] ? "ss-best" : ""}"><b class="${cls(t.pnl)}">${won(t.pnl)}</b><br><small class="ss-mute">${T("수익일", "up")} ${t.up}/${t.n} · ${T("최악", "worst")} ${won(t.worst)} · ${t.trades}${T("건", "")}</small></td>`; };
     const dayRows = days.map((d) => `<tr><td><a href="#${d.date}">${d.date.slice(5).replace("-", "/")}</a> <span class="ss-mute">${d.dayType === "buy" ? T("매수일", "buy") : T("매도일", "sell")}</span></td>${tfs.map((tf) => VIDS.map((id) => { const a = (d.variants[id] || []).find((x) => x.tf === tf); return a ? `<td class="${cls(a.pnl)}">${won(a.pnl)}</td>` : `<td class="ss-mute">-</td>`; }).join("")).join("")}</tr>`).join("");
     el.innerHTML = `
-      <div class="sub">${T(`저장된 ${days.length}거래일을 같은 종목 후보로 세 규칙 모두 계산한 누적 손익입니다. 칸마다 가장 좋은 규칙에 테두리를 칠했습니다.`, `Cumulative P&L of all three rule sets over ${days.length} saved days, using the same candidate lists. The best rule in each column is outlined.`)}</div>
+      <div class="sub">${T(`저장된 ${days.length}거래일을 같은 종목 후보로 모든 규칙을 계산한 누적 손익입니다. 칸마다 가장 좋은 규칙에 테두리를 칠했습니다. ④ VI 분할매수는 1분봉만 쓰고, 원자료가 있는 날부터 계산했습니다.`, `Cumulative P&L of every rule set over ${days.length} saved days, using the same candidate lists. The best rule in each column is outlined. ④ VI grid uses 1-minute bars only and starts from the first day with raw data.`)}</div>
       <div class="table-wrap"><table class="data ss-cmp"><thead><tr><th>${T("규칙", "Rule")}</th>${tfs.map((tf) => `<th>${tf}${T("분봉", "-min")}</th>`).join("")}</tr></thead><tbody>
         ${VIDS.map((id) => `<tr><td><b>${esc(vName(id))}</b>${S.rules && S.rules.primary === id ? ` <span class="badge b-buy">${T("대표", "headline")}</span>` : ""}<br><small class="ss-mute">${esc(S.rules && S.rules.variants && S.rules.variants[id] ? (EN ? S.rules.variants[id].descEn : S.rules.variants[id].descKo) : "")}</small></td>${tfs.map((tf) => cell(id, tf)).join("")}</tr>`).join("")}
       </tbody></table></div>
       <details class="ss-cmp-days"><summary>${T("날짜별로 보기", "By day")}</summary>
-        <div class="table-wrap"><table class="data ss-cmp-d"><thead><tr><th rowspan="2">${T("날짜", "Day")}</th>${tfs.map((tf) => `<th colspan="3">${tf}${T("분봉", "-min")}</th>`).join("")}</tr><tr>${tfs.map(() => VIDS.map((id) => `<th>${["①", "②", "③"][VIDS.indexOf(id)]}</th>`).join("")).join("")}</tr></thead><tbody>${dayRows}</tbody></table></div>
+        <div class="table-wrap"><table class="data ss-cmp-d"><thead><tr><th rowspan="2">${T("날짜", "Day")}</th>${tfs.map((tf) => `<th colspan="${VIDS.length}">${tf}${T("분봉", "-min")}</th>`).join("")}</tr><tr>${tfs.map(() => VIDS.map((id) => `<th>${VMARK[id] || id}</th>`).join("")).join("")}</tr></thead><tbody>${dayRows}</tbody></table></div>
       </details>`;
   }
 
@@ -262,7 +265,7 @@
         ${T(`시간대마다 직전 구간에 거래량이 많고 매수가 우세(${Math.round((S.rules?.pick?.minBuyRatio ?? 0.55) * 100)}% 이상)하며 오른 종목 상위 ${S.rules?.pick?.top ?? 10}개만 매매합니다.`, `In each window only the top ${S.rules?.pick?.top ?? 10} stocks by volume that rose with buy-side dominance (≥${Math.round((S.rules?.pick?.minBuyRatio ?? 0.55) * 100)}%) in the preceding interval are traded.`)}
         ${d.universeNote === "past" ? `<br><span class="ss-mute">${T("지난 날짜를 나중에 돌린 결과라 종목 후보는 실행 시점 순위를 썼습니다(근사).", "Re-run later, so the candidate list uses the ranking at run time (approximate).")}</span>` : ""}</div>
       <div class="ss-wins">${picks}</div>
-      ${d.variants ? `<div class="ss-vrow"><b>${T("같은 날 규칙별 결과", "Same day by rule")}</b>${["r1", "r2", "r3"].filter((id) => d.variants[id]).map((id) => `<div class="ss-v${id === d.primary ? " on" : ""}"><span>${esc(vName(id))}</span>${d.variants[id].accounts.map((a) => `<em>${a.tf}${T("분", "m")} <b class="${cls(a.pnl)}">${won(a.pnl)}</b> <small class="ss-mute">${a.trades}${T("건", "")}</small></em>`).join("")}</div>`).join("")}</div>` : ""}
+      ${d.variants ? `<div class="ss-vrow"><b>${T("같은 날 규칙별 결과", "Same day by rule")}</b>${vids().filter((id) => d.variants[id]).map((id) => `<div class="ss-v${id === d.primary ? " on" : ""}"><span>${esc(vName(id))}</span>${d.variants[id].accounts.map((a) => `<em>${a.tf}${T("분", "m")} <b class="${cls(a.pnl)}">${won(a.pnl)}</b> <small class="ss-mute">${a.trades}${T("건", "")}</small></em>`).join("")}</div>`).join("")}</div>` : ""}
       ${d.gate ? `<div class="legend-note">${T("② 외국인 수급 감시", "② Foreign-flow watch")}: ${T("시작 상태", "start")} <b>${d.gate.init ? T("매매", "on") : T("정지", "paused")}</b>${d.gate.log.length ? " → " + d.gate.log.map((g) => `${g.t} <b class="${g.on ? "pos" : "neg"}">${g.on ? T("재개", "resume") : T("정지", "pause")}</b> <span class="ss-mute">(${T("10분", "10m")} ${g.d > 0 ? "+" : ""}${num(g.d)}${T("억", "")} · ${T("누적", "total")} ${num(g.cum)}${T("억", "")})</span>`).join(" → ") : " · " + T("하루 종일 상태 유지", "no change all day")}</div>` : ""}
     </section>
 
@@ -319,6 +322,8 @@
       ${d.whatIf && d.whatIf.length ? `<div class="legend-note">${T("가정 — 하루 손실 한도", "What if — daily loss limit")} −${d.whatIf[0].limitPct}%: ${d.whatIf.map((w) => `${w.tf}${T("분봉", "-min")} ${won(w.pnl)}${w.halted ? ` (${w.halted} ${T("중지", "stop")})` : ""}`).join(" · ")}</div>` : ""}
     </section>
 
+    ${gridSection(d)}
+
     <section class="card">
       <div class="ss-head"><h2>${T("거래 내역", "Trades")}</h2><span class="ss-mute" id="ssTradeTf"></span></div>
       <div class="table-wrap"><table class="data ss-trades" id="ssTrades"></table></div>
@@ -333,11 +338,44 @@
     $("ssSpeed").onclick = (e) => { const b = e.target.closest("[data-s]"); if (!b) return; S.speed = +b.dataset.s; $("ssSpeed").querySelectorAll("button").forEach((x) => x.classList.toggle("active", x === b)); };
     $("ssFollow").onchange = (e) => { S.follow = e.target.checked; };
     $("ssRange").oninput = (e) => { stop(); seek(+e.target.value); };
+    if ($("ssGrid")) $("ssGrid").onclick = (e) => {
+      const r = e.target.closest("[data-gcode]"); if (!r) return;
+      if (S.d.bars[r.dataset.gcode]) { S.code = r.dataset.gcode; S.pxKey = null; renderStocks(); }
+      const i = acct().equity.findIndex((x) => x[0] === r.dataset.gt);
+      stop(); seek(i < 0 ? S.i : i);
+      $("ssPxChart").scrollIntoView({ behavior: "smooth", block: "center" });
+    };
     $("ssStocks").onclick = (e) => { const b = e.target.closest("[data-code]"); if (!b) return; S.code = b.dataset.code; S.pxKey = null; renderStocks(); draw(); };
     renderTrades();
   }
 
   const COLORS = ["#f0b90b", "#38bdf8", "#a78bfa"];
+
+  // ---------- ④ VI 분할매수: 그날 추정한 상승 VI와 매매 ----------
+  const GST = { early: T("09:30 전 해제", "before 09:30"), late: T("14:30 뒤 해제", "after 14:30"), busy: T("같은 종목 진행 중", "already in play"), nofill: T("1차 안 잡힘", "1st buy not hit"), skip: T("매매 끝난 뒤", "after cut-off"), grid_tp: T("익절", "take profit"), grid_stop: T("손절", "stop"), time: T("15:20 정리", "15:20 close") };
+  function gridSection(d) {
+    const G = d.grid;
+    if (!G) return "";
+    const v = d.variants && d.variants[G.id] && d.variants[G.id].accounts[0];
+    const c = G.cfg || {};
+    const hm = (s) => (s && s.length === 4 ? s.slice(0, 2) + ":" + s.slice(2) : s || "");
+    const rows = G.trades.map((t) => `<tr data-gcode="${esc(t.code)}" data-gt="${esc(t.t)}"><td>${esc(t.vi.rel)}<br><small class="ss-mute">${T("발동", "trig")} ${esc(t.vi.trig)}</small></td><td class="nm">${esc(t.name)}</td><td>${num(t.vi.P)}</td>
+      <td>${t.legs.map((l, k) => `<span class="ss-leg">${k + 1}${T("차", "")} ${l.t} ${num(l.price)}</span>`).join("<br>")}</td>
+      <td>${num(t.avg)}<br><small class="ss-mute">${T("목표", "tgt")} ${num(t.t1)} · ${T("손절", "stop")} ${num(t.stop0)}</small></td>
+      <td class="ss-ex">${t.exits.map((x) => `${x.t} ${EXIT[x.why] || x.why} ${num(x.price)}`).join("<br>")}</td>
+      <td class="${cls(t.pnl)}">${won(t.pnl)}<br><small>${pctS(t.ret)}</small></td></tr>`).join("");
+    const other = G.events.filter((e) => !["grid_tp", "grid_stop", "time"].includes(e.status));
+    return `<section class="card">
+      <div class="ss-head"><h2>${esc(vName(G.id))} — ${T("오늘 포착한 VI와 매매", "today's VIs and trades")}</h2>
+        ${v ? `<span><b class="${cls(v.pnl)}">${won(v.pnl)}</b> <span class="ss-mute">${T("거래", "trades")} ${v.trades} · ${T("승률", "win")} ${v.winRate ?? "-"}% · MDD ${won(v.mdd)}</span></span>` : ""}</div>
+      <div class="sub">${T(`거래대금 상위 종목의 1분봉으로 정적 VI(기준가 +${c.viPct ?? 10}%)를 추정했습니다. 해제가 ${hm(c.releaseFrom)}~${hm(c.releaseUntil)}이면 해제 직후 가격 P의 −${c.entryDropPct}%에 1차, 직전 매수가 −${c.stepPct}%마다 다음 차수, 평균가 +${c.tpPct}%에 전량 익절, 마지막 차수 −${c.stopPct}%에 전량 손절합니다. ${c.fillTimeoutMin}분 안에 1차가 안 잡히면 포기합니다. 대표 계좌(③)와 따로 운용하는 1억 계좌입니다.`, `Static VIs (+${c.viPct ?? 10}% from the reference price) were estimated from 1-minute bars of the top stocks by value. If released ${hm(c.releaseFrom)}–${hm(c.releaseUntil)}: 1st buy at −${c.entryDropPct}% from the first price after release (P), each next buy −${c.stepPct}% below the previous fill, sell all at average +${c.tpPct}%, stop all at −${c.stopPct}% below the last fill, give up if the 1st buy is not hit within ${c.fillTimeoutMin} min. A separate KRW 100M account from the headline (③).`)}</div>
+      <div class="table-wrap"><table class="data ss-trades" id="ssGrid"><thead><tr><th>${T("해제", "Release")}</th><th>${T("종목", "Stock")}</th><th>P</th><th>${T("매수", "Buys")}</th><th>${T("평균가", "Avg")}</th><th>${T("청산", "Exit")}</th><th>${T("손익", "P&L")}</th></tr></thead>
+        <tbody>${rows || `<tr><td colspan="7">${T("오늘은 조건에 맞는 매매가 없었습니다.", "No trade met the rule today.")}</td></tr>`}</tbody></table></div>
+      ${other.length ? `<details class="ss-cmp-days"><summary>${T(`매매하지 않은 VI ${other.length}건`, `${other.length} VIs not traded`)}</summary><div class="ss-chips">${other.map((e) => `<span class="ss-chip" title="${T("발동", "trigger")} ${esc(e.trig)} · P ${num(e.P)}">${esc(e.name)} <small>${esc(e.rel)} · ${esc(GST[e.status] || e.status)}</small></span>`).join("")}</div></details>` : ""}
+      <div class="legend-note">${T("행을 누르면 위 재생 차트가 그 종목·시각으로 옮겨갑니다(차트의 ▲▼ 표시는 대표 계좌 기준). 한 1분 봉 안에서는 저가에 먼저 닿았다고 보고, 새로 산 봉에서는 익절하지 않았습니다(보수적).", "Tap a row to move the replay chart to that stock and time (chart markers show the headline account). Within a bar the low is assumed first, and no take-profit on the bar of a new fill (conservative).")}</div>
+    </section>`;
+  }
+
 
   function statTable(title, rows, label) {
     return `<div class="table-wrap"><table class="data"><thead><tr><th>${title}</th><th>${T("건", "n")}</th><th>${T("승률", "win")}</th><th>${T("손익", "P&L")}</th></tr></thead><tbody>${

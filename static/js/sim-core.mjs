@@ -262,6 +262,143 @@ export function runAccount({ stocks, picks, windows, tf, rule, lossLimitPct = nu
   };
 }
 
+// ④ VI 분할매수(물타기) — 규칙 v3 (2026-12-14)
+// 1분 봉으로 정적 VI(기준가 ±viPct%)를 추정합니다. 기준가는 09:00 첫 봉 시가, VI가 나면 해제 봉 시가로 바뀝니다.
+// 해제 = 발동 봉 + viReleaseMin분 뒤 첫 봉. 14:50 이후는 보지 않습니다. 상승 VI만 돌려줍니다.
+export function findUpVI(bars, g) {
+  const out = [];
+  const B = bars.filter((b) => minOf(b.ts) >= 540);
+  if (B.length < 30) return out;
+  const pct = (g.viPct || 10) / 100, rel = g.viReleaseMin || 2;
+  let base = B[0].o, i = 1;
+  while (i < B.length) {
+    const b = B[i], m = minOf(b.ts);
+    if (m >= 14 * 60 + 50) break;
+    const up = b.h >= base * (1 + pct), dn = b.l <= base * (1 - pct);
+    if (up || dn) {
+      let j = i + 1;
+      while (j < B.length && minOf(B[j].ts) < m + rel) j++;
+      if (j >= B.length) break;
+      if (up) out.push({ trig: m, rel: minOf(B[j].ts), base, P: B[j].o });
+      base = B[j].o; i = j + 1; continue;
+    }
+    i++;
+  }
+  return out;
+}
+
+// VI 해제 봉 시가 P → 1차 P×(1−entryDropPct%), 다음 차수는 직전 매수가×(1−stepPct%). 닿으면 산다(지정가, 시가가 더 낮으면 시가).
+// 평균가×(1+tpPct%)에 전량 익절(체결마다 다시 계산, 새로 산 봉에서는 익절 안 봄), 마지막 차수까지 산 뒤 마지막 매수가×(1−stopPct%)에 전량 손절.
+// 해제 후 fillTimeoutMin분 안에 1차가 안 잡히면 포기, 15:20 정리. 한 봉 안에서는 저가 먼저(매수·손절) 본다(보수적).
+// 1회 perTrade 금액을 weights 비율로 나눠 사고, 1차를 살 때만 동시 보유 자리(maxPositions)를 본다.
+export function runGrid({ stocks, rule, lossLimitPct = null }) {
+  const g = rule.grid;
+  const fb = rule.feeBuyPct / 100, fs = rule.feeSellPct / 100;
+  const closeMin = hm2min(rule.closeAt), from = hm2min(g.releaseFrom), until = hm2min(g.releaseUntil);
+  const n = g.steps || 3;
+  const w = g.weights && g.weights.length === n ? g.weights : new Array(n).fill(1);
+  const ws = w.reduce((a, x) => a + x, 0);
+  const r2 = (x) => Math.round(x * 100) / 100;
+  const start = rule.capital;
+  let cash = start;
+  const barAt = new Map();
+  const evAt = new Map();
+  const events = [];
+  for (const s of stocks) {
+    const mm = new Map();
+    for (const b of s.bars) mm.set(minOf(b.ts), b);
+    barAt.set(s.code, mm);
+    for (const v of findUpVI(s.bars, g)) {
+      const e = { code: s.code, name: s.name, trig: fmtHm(v.trig), rel: fmtHm(v.rel), P: v.P, status: v.rel < from ? "early" : v.rel > until ? "late" : "wait" };
+      events.push(e);
+      if (e.status === "wait") { if (!evAt.has(v.rel)) evAt.set(v.rel, []); evAt.get(v.rel).push(e); }
+    }
+  }
+  events.sort((a, b) => a.rel.localeCompare(b.rel) || a.code.localeCompare(b.code));
+  const plans = new Map();
+  const trades = [], equity = [];
+  let maxPos = 0, halted = null;
+  const held = () => { let k = 0; for (const p of plans.values()) if (p.legs.length) k++; return k; };
+  const closeAll = (p, m, price, why) => {
+    const gross = p.qty * price, fee = gross * fs;
+    cash += gross - fee;
+    const pnl = gross - fee - p.cost;
+    p.exits.push({ t: fmtHm(m), price: r2(price), qty: p.qty, why, pnl: Math.round(pnl) });
+    p.pnl = Math.round(pnl); p.ret = +(pnl / p.cost * 100).toFixed(2); p.cost = Math.round(p.cost);
+    p.ev.status = why; p.ev.pnl = p.pnl;
+    plans.delete(p.code); trades.push(p);
+  };
+  for (let m = 540; m <= 930; m++) {
+    for (const e of evAt.get(m) || []) {
+      if (halted || m >= closeMin) { e.status = "skip"; continue; }
+      if (plans.has(e.code)) { e.status = "busy"; continue; }
+      const lv = [e.P * (1 - g.entryDropPct / 100)];
+      for (let k = 1; k < n; k++) lv.push(lv[k - 1] * (1 - g.stepPct / 100));
+      const levels = lv.map(r2);
+      plans.set(e.code, {
+        code: e.code, name: e.name, tf: 1, win: "vi", pattern: "vi_grid", patternName: "VI 분할매수",
+        vi: { trig: e.trig, rel: e.rel, P: e.P }, levels, stop0: r2(levels[n - 1] * (1 - g.stopPct / 100)),
+        legs: [], qty: 0, qty0: 0, cost: 0, exits: [], pnl: 0, startM: m, ev: e,
+      });
+    }
+    for (const p of [...plans.values()]) {
+      const b = barAt.get(p.code).get(m);
+      if (!b) continue;
+      if (!p.legs.length && (m - p.startM >= g.fillTimeoutMin || m >= closeMin || halted)) { p.ev.status = "nofill"; plans.delete(p.code); continue; }
+      let newFill = false;
+      while (p.legs.length < n && !halted && m < closeMin && b.l <= p.levels[p.legs.length]) {
+        if (!p.legs.length && held() >= rule.maxPositions) break;
+        const px = Math.min(p.levels[p.legs.length], b.o);
+        const qty = Math.floor(Math.min(rule.perTrade * w[p.legs.length] / ws, cash / (1 + fb)) / px);
+        if (qty <= 0) break;
+        const cost = qty * px * (1 + fb);
+        cash -= cost;
+        p.legs.push({ t: fmtHm(m), price: r2(px), qty });
+        p.qty += qty; p.qty0 += qty; p.cost += cost; newFill = true;
+        maxPos = Math.max(maxPos, held());
+      }
+      if (!p.legs.length) continue;
+      p.avg = p.legs.reduce((a, l) => a + l.price * l.qty, 0) / p.qty0;
+      p.t1 = r2(p.avg * (1 + g.tpPct / 100));
+      if (p.legs.length >= n && b.l <= p.stop0) { closeAll(p, m, Math.min(p.stop0, b.o), "grid_stop"); continue; }
+      if (!newFill && b.h >= p.t1) { closeAll(p, m, p.t1, "grid_tp"); continue; }
+      if (m >= closeMin) closeAll(p, m, b.c, "time");
+    }
+    let mv = 0;
+    for (const p of plans.values()) {
+      if (!p.qty) continue;
+      const mm = barAt.get(p.code);
+      let k = m, b;
+      while (!(b = mm.get(k)) && k > 540) k--;
+      mv += p.qty * (b ? b.c : p.legs[0].price);
+    }
+    const eq = cash + mv;
+    equity.push([fmtHm(m), Math.round(eq)]);
+    if (lossLimitPct && !halted && eq - start <= -start * lossLimitPct / 100) halted = fmtHm(m);
+  }
+  for (const p of [...plans.values()]) {
+    if (!p.qty) { p.ev.status = "nofill"; plans.delete(p.code); continue; }
+    const mm = [...barAt.get(p.code).entries()].filter(([k]) => k <= 930).sort((a, b) => a[0] - b[0]);
+    const last = mm.at(-1);
+    closeAll(p, last ? last[0] : 930, last ? last[1].c : p.legs.at(-1).price, "time");
+  }
+  for (const e of events) if (e.status === "wait") e.status = "nofill";
+  const end = equity.length ? equity.at(-1)[1] : start;
+  const wins = trades.filter((t) => t.pnl > 0);
+  const gw = wins.reduce((a, t) => a + t.pnl, 0);
+  const gl = -trades.filter((t) => t.pnl < 0).reduce((a, t) => a + t.pnl, 0);
+  let peak = start, mdd = 0;
+  for (const [, v] of equity) { peak = Math.max(peak, v); mdd = Math.min(mdd, v - peak); }
+  trades.sort((a, b) => a.legs[0].t.localeCompare(b.legs[0].t));
+  return {
+    tf: 1, start, end, pnl: end - start, ret: +((end / start - 1) * 100).toFixed(2),
+    trades: trades.length, wins: wins.length, winRate: trades.length ? +(wins.length / trades.length * 100).toFixed(1) : null,
+    pf: gl > 0 ? +(gw / gl).toFixed(2) : null, mdd: Math.round(mdd), maxPos, halted, equity,
+    list: trades.map(({ startM, ev, qty, qty0, avg, ...t }) => ({ ...t, t: t.legs[0].t, entry: t.legs[0].price, qty: qty0, avg: r2(avg) })),
+    events,
+  };
+}
+
 // 묶음 통계
 function groupBy(list, key) {
   const m = new Map();
@@ -355,6 +492,7 @@ export function explain({ dayType, frg, market, accounts, whatIf, windows, tfs, 
 //   r1 = ① 기본(09:30 외국인 판단으로 시간대·분봉 결정)
 //   r2 = ② + 외국인 수급 시작/정지 게이트
 //   r3 = ③ + 3분할 매수
+//   r4 = ④ VI 분할매수(물타기, v3) — runGrid
 // 화면·글에 보여 주는 대표 결과(accounts·trades·explain)는 rule.primary 규칙입니다.
 // fixedPicks: 지난 날짜를 다시 돌릴 때 그날 저장된 종목 후보를 그대로 쓰기 위한 값(시간대별 [{code,...}])
 export function simulateDay({ date, rule, frg, frgSource, market, stocks, frgSeries = null, fixedPicks = null }) {
@@ -371,6 +509,10 @@ export function simulateDay({ date, rule, frg, frgSource, market, stocks, frgSer
   const planOf = (v) => (v.gate && G && rule.plans.gated) ? rule.plans.gated : rule.plans[dayType];
   const runs = {};
   for (const [id, v] of Object.entries(vdefs)) {
+    if (v.grid) {   // ④ VI 분할매수: 시간대·외국인 판단과 상관없이 거래대금 상위 종목 전체의 VI를 1분 봉으로 봄
+      if (rule.grid) runs[id] = { plan: { windows: [], tfs: [1] }, opt: {}, grid: true, accounts: [runGrid({ stocks, rule })] };
+      continue;
+    }
     const plan = planOf(v);
     const opt = { gate: v.gate && G ? G.gate : null, split: v.split ? rule.split : null };
     runs[id] = { plan, opt, accounts: plan.tfs.map((tf) => runAccount({ stocks, picks, windows: plan.windows, tf, rule, ...opt })) };
@@ -382,6 +524,14 @@ export function simulateDay({ date, rule, frg, frgSource, market, stocks, frgSer
     : [];
   const ex = explain({ dayType, frg, market, accounts, whatIf, windows: plan.windows, tfs: plan.tfs, capital: rule.capital });
   const summ = (a) => ({ tf: a.tf, pnl: a.pnl, ret: a.ret, trades: a.trades, winRate: a.winRate, pf: a.pf, mdd: a.mdd });
+  const GR = Object.entries(runs).find(([, r]) => r.grid);
+  if (GR) {
+    const a = GR[1].accounts[0], ev = a.events, inWin = ev.filter((e) => e.status !== "early" && e.status !== "late").length;
+    const nm = vdefs[GR[0]].ko || GR[0], nmE = vdefs[GR[0]].en || GR[0];
+    const stops = a.list.filter((t) => t.exits.at(-1)?.why === "grid_stop").length;
+    ex.ko.cause.push(`${nm}: 거래대금 상위 종목에서 추정한 상승 VI ${ev.length}건, 그중 ${rule.grid.releaseFrom.slice(0, 2)}:${rule.grid.releaseFrom.slice(2)}~${rule.grid.releaseUntil.slice(0, 2)}:${rule.grid.releaseUntil.slice(2)} 해제 ${inWin}건 → 매매 ${a.trades}건${a.trades ? ` (승률 ${a.winRate}%, 손절 ${stops}건)` : ""}, ${won(a.pnl)}.`);
+    ex.en.cause.push(`${nmE}: ${ev.length} estimated upward VIs among the top stocks by value, ${inWin} released ${rule.grid.releaseFrom.slice(0, 2)}:${rule.grid.releaseFrom.slice(2)}–${rule.grid.releaseUntil.slice(0, 2)}:${rule.grid.releaseUntil.slice(2)} → ${a.trades} trades${a.trades ? ` (win rate ${a.winRate}%, ${stops} stopped)` : ""}, ${wonEn(a.pnl)}.`);
+  }
   const variants = Object.fromEntries(Object.entries(runs).map(([id, r]) => [id, { windows: r.plan.windows, tfs: r.plan.tfs, accounts: r.accounts.map(summ) }]));
   // 규칙별 비교 한 줄 (같은 분봉끼리)
   const ids = Object.keys(runs);
@@ -430,6 +580,7 @@ export function simulateDay({ date, rule, frg, frgSource, market, stocks, frgSer
     trades: accounts.flatMap((a) => a.list),
     variants,
     gate: G ? { init: G.init, log: G.log, cfg: rule.gate } : null,
+    grid: GR ? { id: GR[0], cfg: rule.grid, events: GR[1].accounts[0].events, trades: GR[1].accounts[0].list } : null,
     whatIf,
     explain: { ko: ex.ko, en: ex.en },
     stats: { byPattern: ex.byPattern || [], byWindow: ex.byWindow || [], byExit: ex.byExit || [] },
