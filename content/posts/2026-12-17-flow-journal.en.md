@@ -1,6 +1,6 @@
 ---
 title: "12/17 Flow Journal — Institutions Buy ₩837B All Day While Foreigners Sell for a 10th Day and Retail Sells Too; Advancers Double Decliners as KOSPI Closes at 5,153 [Watch Only]"
-date: 2026-12-17T19:55:00+09:00
+date: 2026-12-17T19:40:00+09:00
 description: "An $8.5B Apple–Micron memory deal and a US chip rebound sent KOSPI open at 5,192.30 (+3.03%) and close at 5,153.66 (+2.26%). Institutions bought almost nonstop from 09:20 to 15:20 for ₩836.7B, while foreigners sold −₩482.7B for a 10th straight session and retail sold −₩375.6B. Unlike yesterday, the rally was broad (562 up, 295 down), and foreigners actually bought about ₩57B in the closing auction. But foreign selling did not pause in the afternoon, so the call stays [Watch Only]."
 tags: ["flow journal", "institutions", "foreign investors", "semiconductors", "insurance stocks", "KOSPI"]
 ---
