@@ -376,13 +376,15 @@ table.data .weak { opacity: .7; }
 .ss-cn { font-size: 12px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .ss-cell.sun .ss-cn { color: var(--up); } .ss-cell.sat .ss-cn { color: #6ea8fe; }
 .ss-cv { font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.ss-cnt { font-size: 12px; font-weight: 700; color: var(--muted); }
+.ss-cr1 { font-size: 11.5px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--muted); } .ss-cr1.up { color: var(--up); } .ss-cr1.dn { color: var(--down); }
 .ss-cell.gain .ss-cv { color: var(--up); } .ss-cell.loss .ss-cv { color: var(--down); }
 .ss-ct { font-size: 10.5px; color: var(--muted); }
 .ss-ct.b::before, .ss-ct.s::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 3px; vertical-align: 1px; background: var(--up); }
 .ss-ct.s::before { background: var(--down); }
 .ss-crun { font-size: 12px; font-weight: 700; color: var(--accent); margin-top: auto; }
 .ss-coff { font-size: 10.5px; color: var(--up); }
-@media (max-width: 640px) { .ss-cal { gap: 2px; } .ss-cell { min-height: 54px; padding: 4px 3px; } .ss-cv { font-size: 11.5px; } .ss-ct { display: none; } .ss-crun { font-size: 11px; } .ss-calnav span { flex-basis: 100%; } }
+@media (max-width: 640px) { .ss-cal { gap: 2px; } .ss-cell { min-height: 54px; padding: 4px 3px; } .ss-cv { font-size: 11.5px; } .ss-cnt { font-size: 10.5px; } .ss-cr1 { font-size: 10.5px; } .ss-ct { display: none; } .ss-crun { font-size: 11px; } .ss-calnav span { flex-basis: 100%; } }
 .ss-day { flex: 0 0 auto; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; color: var(--text); cursor: pointer; min-width: 150px; text-align: left; }
 .ss-day:hover { border-color: var(--accent); }
 .ss-day[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }

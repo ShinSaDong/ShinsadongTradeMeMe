@@ -136,7 +136,7 @@
         <button type="button" class="tab" data-m="-1" ${S.month <= minM ? "disabled" : ""} aria-label="${T("이전 달", "Previous month")}">◀</button>
         <b>${EN ? new Date(Date.UTC(Y, M - 1, 1)).toLocaleString("en-US", { month: "long", year: "numeric", timeZone: "UTC" }) : `${Y}년 ${M}월`}</b>
         <button type="button" class="tab" data-m="1" ${S.month >= maxM ? "disabled" : ""} aria-label="${T("다음 달", "Next month")}">▶</button>
-        <span class="ss-mute">${T("■ 수익 ■ 손실 · ▶ 눌러서 계산 · 회색은 휴장·자료 없음", "■ gain ■ loss · ▶ tap to compute · grey = closed / no data")}</span></div>
+        <span class="ss-mute">${T("■ 수익 ■ 손실 · 거래 없음 = 대표 규칙이 쉰 날(① 기본 결과 함께 표시) · ▶ 눌러서 계산 · 회색은 휴장·자료 없음", "■ gain ■ loss · No trade = headline rule sat out (rule ① shown) · ▶ tap to compute · grey = closed / no data")}</span></div>
       <div class="ss-cal">${wds.map((w, i) => `<div class="ss-wd ${i === 0 ? "sun" : i === 6 ? "sat" : ""}">${w}</div>`).join("")}${cells.map((d) => {
         const w = new Date(d + "T00:00:00Z").getUTCDay();
         const out = d.slice(0, 7) !== S.month;
@@ -144,8 +144,14 @@
         const sum = summaryOf(d);
         const can = !off && (avail.has(d) || sum);
         const cl = ["ss-cell", out ? "out" : "", w === 0 ? "sun" : w === 6 ? "sat" : "", off ? "off" : "", d === todayIso() ? "today" : "", can ? "can" : "", sum ? (sum.accounts[0]?.pnl > 0 ? "gain" : sum.accounts[0]?.pnl < 0 ? "loss" : "flat") : ""].join(" ");
-        const body = sum
-          ? `<span class="ss-cv">${short(sum.accounts[0]?.pnl || 0)}</span><span class="ss-ct ${sum.dayType === "buy" ? "b" : "s"}">${sum.dayType === "buy" ? T("매수일", "buy") : T("매도일", "sell")}${sum.live ? " ·" + T("계산", "run") : ""}</span>`
+        // 대표 결과가 거래 0건인 날(매도일에 ② 게이트가 하루 종일 정지 등): "거래 없음" + ① 기본 결과를 함께 표시
+        const a0 = sum && sum.accounts[0];
+        const r1 = sum && !sum.live && a0 && a0.trades === 0 && sum.variants && sum.variants.r1 ? sum.variants.r1.find((x) => x.tf === a0.tf && x.trades > 0) : null;
+        const typeTag = sum ? `<span class="ss-ct ${sum.dayType === "buy" ? "b" : "s"}">${sum.dayType === "buy" ? T("매수일", "buy") : T("매도일", "sell")}${sum.live ? " ·" + T("계산", "run") : ""}</span>` : "";
+        const body = r1
+          ? `<span class="ss-cnt">${T("거래 없음", "No trade")}</span><span class="ss-cr1 ${r1.pnl > 0 ? "up" : r1.pnl < 0 ? "dn" : ""}" title="${T("① 기본 규칙 결과", "Rule ① basic result")}">① ${short(r1.pnl)}</span>${typeTag}`
+          : sum
+          ? `<span class="ss-cv">${short(sum.accounts[0]?.pnl || 0)}</span>${typeTag}`
           : can ? `<span class="ss-crun">▶ ${T("계산", "run")}</span>` : KRX_OFF[d] && !out ? `<span class="ss-coff">${esc(KRX_OFF[d])}</span>` : "";
         return can
           ? `<button type="button" class="${cl}" data-date="${d}" aria-pressed="${S.sel === d}" aria-label="${d}"><span class="ss-cn">${+d.slice(8)}</span>${body}</button>`
