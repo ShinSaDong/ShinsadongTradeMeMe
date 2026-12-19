@@ -422,16 +422,17 @@ const wonEn = (v) => (v < 0 ? "−" : "+") + "KRW " + (Math.abs(v) >= 1e6 ? (Mat
 export const PAT_EN = { "페이크 이탈": "Fake breakdown", "진짜 지지": "True support", "장대 윗꼬리": "Long upper wick", "시초가 범위 돌파": "Opening range breakout", "이평선 눌림": "MA pullback", "전고 돌파": "Prior-high breakout", "전고 재돌파": "Prior-high re-break" };
 const pe = (k) => PAT_EN[k] || k;
 const pct = (v) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(2)}%`;
-const EXIT = { stop: { ko: "손절", en: "stop" }, breakeven: { ko: "본전 청산", en: "breakeven" }, t1: { ko: "1차 익절", en: "target 1" }, t2: { ko: "2차 익절", en: "target 2" }, time: { ko: "15:20 정리", en: "15:20 close" } };
+const EXIT = { stop: { ko: "손절", en: "stop" }, breakeven: { ko: "본전 청산", en: "breakeven" }, t1: { ko: "1차 익절", en: "target 1" }, t2: { ko: "2차 익절", en: "target 2" }, time: { ko: "15:20 정리", en: "15:20 close" }, grid_tp: { ko: "VI 익절", en: "VI take profit" }, grid_stop: { ko: "VI 손절", en: "VI stop" } };
 
 // 원인·법칙 설명 (자동 생성, 한/영)
-export function explain({ dayType, frg, market, accounts, whatIf, windows, tfs, capital = 1e8 }) {
+export function explain({ dayType, frg, market, accounts, whatIf, windows, tfs, capital = 1e8, ruleLine = null }) {
   const ko = { result: [], cause: [], law: [] }, en = { result: [], cause: [], law: [] };
   const wn = windows.map((w) => WIN_NAME[w].ko).join("·"), wnE = windows.map((w) => WIN_NAME[w].en).join(", ");
   const frgTxt = frg === null ? "자료 없음" : `${frg >= 0 ? "+" : "−"}${Math.abs(Math.round(frg)).toLocaleString("ko-KR")}억원`;
   const frgEn = frg === null ? "n/a" : `${frg >= 0 ? "+" : "−"}KRW ${(Math.abs(frg) / 10).toFixed(1)}B`;
-  ko.law.push(`적용 규칙: 09:30 코스피 외국인 순매수 ${frgTxt} → ${dayType === "buy" ? "매수세 강한 날" : "매도세 강한 날"} → ${wn} 시간대, ${tfs.join("/")}분봉.`);
-  en.law.push(`Rule applied: KOSPI foreign net at 09:30 ${frgEn} → ${dayType === "buy" ? "strong-buy day" : "strong-sell day"} → ${wnE} window(s), ${tfs.join("/")}-minute bars.`);
+  if (ruleLine) { ko.law.push(`적용 규칙: ${ruleLine.ko} (09:30 코스피 외국인 순매수 ${frgTxt} → ${dayType === "buy" ? "매수세 강한 날" : "매도세 강한 날"}, ①~③에만 적용).`); en.law.push(`Rule applied: ${ruleLine.en} (KOSPI foreign net at 09:30 ${frgEn} → ${dayType === "buy" ? "strong-buy day" : "strong-sell day"}, used by ①–③ only).`); }
+  else ko.law.push(`적용 규칙: 09:30 코스피 외국인 순매수 ${frgTxt} → ${dayType === "buy" ? "매수세 강한 날" : "매도세 강한 날"} → ${wn} 시간대, ${tfs.join("/")}분봉.`);
+  if (!ruleLine) en.law.push(`Rule applied: KOSPI foreign net at 09:30 ${frgEn} → ${dayType === "buy" ? "strong-buy day" : "strong-sell day"} → ${wnE} window(s), ${tfs.join("/")}-minute bars.`);
 
   for (const a of accounts) {
     ko.result.push(`${a.tf}분봉 계좌: 1억 → ${(a.end / 1e8).toFixed(4)}억 (${won(a.pnl)}, ${a.ret >= 0 ? "+" : ""}${a.ret}%) · 거래 ${a.trades}건 · 승률 ${a.winRate ?? "-"}% · 최대 낙폭 ${won(a.mdd)}`);
@@ -461,7 +462,7 @@ export function explain({ dayType, frg, market, accounts, whatIf, windows, tfs, 
     ko.cause.push("시간대별: " + win.map((g) => `${WIN_NAME[g.key].ko} ${g.n}건 ${won(g.pnl)}`).join(" · ") + ".");
     en.cause.push("By window: " + win.map((g) => `${WIN_NAME[g.key].en} ${g.n} trades ${wonEn(g.pnl)}`).join(" · ") + ".");
   }
-  const stops = all.filter((t) => t.exits.length === 1 && t.exits[0].why === "stop").length;
+  const stops = all.filter((t) => t.exits.length === 1 && (t.exits[0].why === "stop" || t.exits[0].why === "grid_stop")).length;
   const share = Math.round(stops / all.length * 100);
   ko.cause.push(`청산 방식: ` + ex.map((g) => `${EXIT[g.key]?.ko || g.key} ${g.n}건`).join(" · ") + `. 1차 목표 전에 손절된 거래 ${share}%.`);
   en.cause.push(`Exits: ` + ex.map((g) => `${EXIT[g.key]?.en || g.key} ${g.n}`).join(" · ") + `. ${share}% were stopped out before target 1.`);
@@ -519,10 +520,12 @@ export function simulateDay({ date, rule, frg, frgSource, market, stocks, frgSer
   }
   const P = runs[primary];
   const plan = P.plan, accounts = P.accounts;
-  const whatIf = rule.whatIfLossLimitPct
-    ? plan.tfs.map((tf) => { const r = runAccount({ stocks, picks, windows: plan.windows, tf, rule, lossLimitPct: rule.whatIfLossLimitPct, ...P.opt }); return { tf, limitPct: rule.whatIfLossLimitPct, pnl: r.pnl, ret: r.ret, trades: r.trades, halted: r.halted }; })
-    : [];
-  const ex = explain({ dayType, frg, market, accounts, whatIf, windows: plan.windows, tfs: plan.tfs, capital: rule.capital });
+  const whatIf = !rule.whatIfLossLimitPct ? []
+    : P.grid ? [(() => { const r = runGrid({ stocks, rule, lossLimitPct: rule.whatIfLossLimitPct }); return { tf: 1, limitPct: rule.whatIfLossLimitPct, pnl: r.pnl, ret: r.ret, trades: r.trades, halted: r.halted }; })()]
+    : plan.tfs.map((tf) => { const r = runAccount({ stocks, picks, windows: plan.windows, tf, rule, lossLimitPct: rule.whatIfLossLimitPct, ...P.opt }); return { tf, limitPct: rule.whatIfLossLimitPct, pnl: r.pnl, ret: r.ret, trades: r.trades, halted: r.halted }; })
+    ;
+  const ruleLine = P.grid ? { ko: `${vdefs[primary].ko || primary} — 시간대·외국인 판단과 상관없이 거래대금 상위 종목의 상승 VI 해제 뒤 3분할 매수, 1분봉`, en: `${vdefs[primary].en || primary} — 3-split buys after upward VI releases in the top stocks by value, regardless of windows or the foreign-flow call, 1-minute bars` } : null;
+  const ex = explain({ dayType, frg, market, accounts, whatIf, windows: plan.windows, tfs: plan.tfs, capital: rule.capital, ruleLine });
   const summ = (a) => ({ tf: a.tf, pnl: a.pnl, ret: a.ret, trades: a.trades, winRate: a.winRate, pf: a.pf, mdd: a.mdd });
   const GR = Object.entries(runs).find(([, r]) => r.grid);
   if (GR) {
@@ -576,7 +579,7 @@ export function simulateDay({ date, rule, frg, frgSource, market, stocks, frgSer
     plan: { windows: plan.windows.map((w) => ({ id: w, ...rule.windows[w] })), tfs: plan.tfs },
     params: { capital: rule.capital, perTrade: rule.perTrade, maxPositions: rule.maxPositions, closeAt: rule.closeAt, feeBuyPct: rule.feeBuyPct, feeSellPct: rule.feeSellPct, split: vdefs[primary].split ? rule.split : null },
     picks: Object.fromEntries(Object.entries(picks).filter(([w]) => Object.values(runs).some((r) => r.plan.windows.includes(w))).map(([w, l]) => [w, l.map((p) => ({ code: p.code, name: p.name, vol: p.vol, buyRatio: +(+p.buyRatio).toFixed(3), chg: +(+p.chg).toFixed(2) }))])),
-    accounts: accounts.map(({ list, ...a }) => ({ ...a, trades: a.trades })),
+    accounts: accounts.map(({ list, events, ...a }) => ({ ...a, trades: a.trades })),
     trades: accounts.flatMap((a) => a.list),
     variants,
     gate: G ? { init: G.init, log: G.log, cfg: rule.gate } : null,

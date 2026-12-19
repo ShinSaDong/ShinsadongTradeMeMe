@@ -1,5 +1,5 @@
 {
-  "version": "v3",
+  "version": "v3.1",
   "updated": "2026-12-19",
   "capital": 100000000,
   "perTrade": 10000000,
@@ -107,9 +107,15 @@
       "ver": "v3",
       "ko": "④ VI 3분할 매수를 네 번째 비교 규칙으로 더했습니다. 거래대금 상위 종목의 1분봉으로 상승 정적 VI(기준가 +10%)를 추정하고, 09:30~14:30에 해제되면 해제 직후 가격의 −2%에 1차, 그 뒤 −2%마다 2·3차(34·33·33%)를 삽니다. 평균가 +2%에 전량 익절, 3차 매수가 −2%에 전량 손절, 30분 안에 1차가 안 잡히면 포기, 15:20 정리. 1분봉만 쓰고 별도 1억 계좌로 운용하며, 대표 결과는 그대로 ③입니다. 분봉 원자료가 남아 있는 11/25부터 다시 계산했습니다.",
       "en": "Added ④ VI 3-split as a fourth rule. Upward static VIs (+10% from the reference price) are estimated from 1-minute bars of the top stocks by value; if released 09:30–14:30, the 1st buy is at −2% from the first price after release and the 2nd and 3rd each −2% lower (34/33/33%). Sell all at average +2%, stop all at −2% below the 3rd fill, give up if the 1st buy is not hit within 30 min, close at 15:20. 1-minute bars only, a separate KRW 100M account; the headline stays ③. Recomputed from 11/25, the first day with saved minute data."
+    },
+    {
+      "date": "2026-12-19",
+      "ver": "v3.1",
+      "ko": "대표 결과를 ③ 3분할에서 ④ VI 3분할 매수로 바꿨습니다. 달력·계좌 카드·재생·거래 내역이 ④(1분봉 1억 계좌) 기준으로 나오고, ①②③은 비교표와 '같은 날 규칙별 결과'에 그대로 남습니다. 분봉 원자료가 있는 11/25부터 다시 계산했고, 11/23·24는 ④ 결과가 없습니다.",
+      "en": "The headline result moved from ③ 3-split to ④ VI 3-split. The calendar, account card, replay and trade list now follow ④ (a 1-minute KRW 100M account); ①②③ stay in the comparison table and the same-day row. Recomputed from 11/25, the first day with saved minute data; 11/23 and 11/24 have no ④ result."
     }
   ],
-  "primary": "r3",
+  "primary": "r4",
   "variants": {
     "r1": {
       "ko": "① 기본",

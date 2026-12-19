@@ -75,11 +75,13 @@
   };
 
   function renderDays() {
-    const days = S.idx.days;
+    const curP = S.rules && S.rules.primary;
+    // 대표 누적은 지금 대표 규칙 결과가 있는 날만 더합니다(예전 규칙으로만 남은 날은 빼기)
+    const days = S.idx.days.filter((d) => !curP || (d.primary || "r1") === curP);
     const tot = {};
     for (const d of days) for (const a of d.accounts) { const t = (tot[a.tf] = tot[a.tf] || { pnl: 0, n: 0, days: 0, up: 0 }); t.pnl += a.pnl; t.n += a.trades; t.days++; if (a.pnl > 0) t.up++; }
     $("simSum").innerHTML = T("날짜를 누르면 그날 규칙으로 시뮬레이션합니다. 저장된 결과가 없는 날은 지금 이 화면에서 바로 계산해요(30초 안팎). ", "Tap a date to simulate it with that day's rule. Days without a saved result are computed right here in your browser (about 30 s). ") +
-      (days.length ? `<br>${T(`저장된 ${days.length}거래일 대표 결과 누적 손익 `, `Headline total over ${days.length} saved days `)}` +
+      (days.length ? `<br>${T(`저장된 ${days.length}거래일 대표(${VMARK[curP] || "-"}) 결과 누적 손익 `, `Headline (${VMARK[curP] || "-"}) total over ${days.length} saved days `)}` +
         Object.keys(tot).sort((a, b) => a - b).map((tf) => `<b>${tf}${T("분봉", "-min")}</b> <span class="${cls(tot[tf].pnl)}">${won(tot[tf].pnl)}</span> <span class="ss-mute">(${T("수익일", "up days")} ${tot[tf].up}/${tot[tf].days})</span>`).join(" · ") : "");
     renderCal();
     renderCompare();
@@ -143,12 +145,16 @@
         const off = w === 0 || w === 6 || KRX_OFF[d];
         const sum = summaryOf(d);
         const can = !off && (avail.has(d) || sum);
-        const cl = ["ss-cell", out ? "out" : "", w === 0 ? "sun" : w === 6 ? "sat" : "", off ? "off" : "", d === todayIso() ? "today" : "", can ? "can" : "", sum ? (sum.accounts[0]?.pnl > 0 ? "gain" : sum.accounts[0]?.pnl < 0 ? "loss" : "flat") : ""].join(" ");
+        const curP = S.rules && S.rules.primary;
+        const noP = sum && !sum.live && curP && (sum.primary || "r1") !== curP && !(sum.variants && sum.variants[curP]);
+        const cl = ["ss-cell", out ? "out" : "", w === 0 ? "sun" : w === 6 ? "sat" : "", off ? "off" : "", d === todayIso() ? "today" : "", can ? "can" : "", sum && !noP ? (sum.accounts[0]?.pnl > 0 ? "gain" : sum.accounts[0]?.pnl < 0 ? "loss" : "flat") : ""].join(" ");
         // 대표 결과가 거래 0건인 날(매도일에 ② 게이트가 하루 종일 정지 등): "거래 없음" + ① 기본 결과를 함께 표시
         const a0 = sum && sum.accounts[0];
         const r1 = sum && !sum.live && a0 && a0.trades === 0 && sum.variants && sum.variants.r1 ? sum.variants.r1.find((x) => x.tf === a0.tf && x.trades > 0) : null;
         const typeTag = sum ? `<span class="ss-ct ${sum.dayType === "buy" ? "b" : "s"}">${sum.dayType === "buy" ? T("매수일", "buy") : T("매도일", "sell")}${sum.live ? " ·" + T("계산", "run") : ""}</span>` : "";
-        const body = r1
+        const body = noP
+          ? `<span class="ss-cnt">${T(`${VMARK[curP] || curP} 자료 없음`, `No ${VMARK[curP] || curP} data`)}</span><span class="ss-cr1 ${a0 && a0.pnl > 0 ? "up" : a0 && a0.pnl < 0 ? "dn" : ""}" title="${T("예전 규칙 결과", "Result under the older rule")}">${esc(sum.ruleVersion || "")} ${short(a0?.pnl || 0)}</span>${typeTag}`
+          : r1
           ? `<span class="ss-cnt">${T("거래 없음", "No trade")}</span><span class="ss-cr1 ${r1.pnl > 0 ? "up" : r1.pnl < 0 ? "dn" : ""}" title="${T("① 기본 규칙 결과", "Rule ① basic result")}">① ${short(r1.pnl)}</span>${typeTag}`
           : sum
           ? `<span class="ss-cv">${short(sum.accounts[0]?.pnl || 0)}</span>${typeTag}`
@@ -250,6 +256,11 @@
     }
   }
 
+  // 대표 규칙이 ④ VI 3분할(grid)인 날
+  const isGrid = (d) => !!(d && d.grid && d.grid.id === d.primary);
+  const vDesc = (id) => { const v = S.rules && S.rules.variants && S.rules.variants[id]; return v ? (EN ? v.descEn : v.descKo) : ""; };
+  const gridPlanText = (d) => { const ids = ["r1", "r2", "r3"].filter((id) => d.variants && d.variants[id]); const v = ids.length ? d.variants[ids[0]] : null; return v ? `${(v.windows || []).map((w) => WIN[w]).join(" · ")} ${T("시간대", "window(s)")}, <b>${(v.tfs || []).join("/")}${T("분봉", "-min bars")}</b>.` : ""; };
+
   // ---------- 그날 화면 ----------
   function renderDay() {
     const d = S.d;
@@ -266,8 +277,9 @@
         <span class="ss-mute">${T("규칙", "Rules")} ${esc(d.ruleVersion)}${d.live ? " · " + T("이 화면에서 방금 계산", "computed here just now") : " · " + T("저장된 결과", "saved result")}</span>
         <button type="button" class="tab" id="ssRerun">↻ ${T("지금 규칙으로 다시 시뮬레이션", "Re-run with current rules")}</button></div>
       ${d.partial ? `<div class="legend-note">${T("장중에 계산해서 지금 시각까지만 반영됐습니다. 15:45 이후 다시 눌러 주세요.", "Computed during the session, so only data up to now is included. Re-run after 15:45 KST.")}</div>` : ""}
-      <div class="sub">${T("09:30 코스피 외국인 순매수", "KOSPI foreign net at 09:30")} <b class="${cls(d.frg)}">${frg}</b>${d.frgSource ? ` <span class="ss-mute">(${esc(d.frgSource)})</span>` : ""} →
-        ${d.plan.windows.map((w) => WIN[w.id]).join(" · ")} ${T("시간대", "window(s)")}, <b>${d.plan.tfs.join("/")}${T("분봉", "-min bars")}</b>.
+      ${isGrid(d) ? `<div class="sub">${T("대표 규칙", "Headline rule")} <b>${esc(vName(d.primary))}</b>: ${esc(vDesc(d.primary))}</div>` : ""}
+      <div class="sub">${isGrid(d) ? T("①~③ 기준 — ", "For ①–③ — ") : ""}${T("09:30 코스피 외국인 순매수", "KOSPI foreign net at 09:30")} <b class="${cls(d.frg)}">${frg}</b>${d.frgSource ? ` <span class="ss-mute">(${esc(d.frgSource)})</span>` : ""} →
+        ${isGrid(d) ? gridPlanText(d) : `${d.plan.windows.map((w) => WIN[w.id]).join(" · ")} ${T("시간대", "window(s)")}, <b>${d.plan.tfs.join("/")}${T("분봉", "-min bars")}</b>.`}
         ${T(`시간대마다 직전 구간에 거래량이 많고 매수가 우세(${Math.round((S.rules?.pick?.minBuyRatio ?? 0.55) * 100)}% 이상)하며 오른 종목 상위 ${S.rules?.pick?.top ?? 10}개만 매매합니다.`, `In each window only the top ${S.rules?.pick?.top ?? 10} stocks by volume that rose with buy-side dominance (≥${Math.round((S.rules?.pick?.minBuyRatio ?? 0.55) * 100)}%) in the preceding interval are traded.`)}
         ${d.universeNote === "past" ? `<br><span class="ss-mute">${T("지난 날짜를 나중에 돌린 결과라 종목 후보는 실행 시점 순위를 썼습니다(근사).", "Re-run later, so the candidate list uses the ranking at run time (approximate).")}</span>` : ""}</div>
       <div class="ss-wins">${picks}</div>
@@ -374,7 +386,7 @@
     return `<section class="card">
       <div class="ss-head"><h2>${esc(vName(G.id))} — ${T("오늘 포착한 VI와 매매", "today's VIs and trades")}</h2>
         ${v ? `<span><b class="${cls(v.pnl)}">${won(v.pnl)}</b> <span class="ss-mute">${T("거래", "trades")} ${v.trades} · ${T("승률", "win")} ${v.winRate ?? "-"}% · MDD ${won(v.mdd)}</span></span>` : ""}</div>
-      <div class="sub">${T(`거래대금 상위 종목의 1분봉으로 정적 VI(기준가 +${c.viPct ?? 10}%)를 추정했습니다. 해제가 ${hm(c.releaseFrom)}~${hm(c.releaseUntil)}이면 해제 직후 가격 P의 −${c.entryDropPct}%에 1차, 직전 매수가 −${c.stepPct}%마다 다음 차수, 평균가 +${c.tpPct}%에 전량 익절, 마지막 차수 −${c.stopPct}%에 전량 손절합니다. ${c.fillTimeoutMin}분 안에 1차가 안 잡히면 포기합니다. 대표 계좌(③)와 따로 운용하는 1억 계좌입니다.`, `Static VIs (+${c.viPct ?? 10}% from the reference price) were estimated from 1-minute bars of the top stocks by value. If released ${hm(c.releaseFrom)}–${hm(c.releaseUntil)}: 1st buy at −${c.entryDropPct}% from the first price after release (P), each next buy −${c.stepPct}% below the previous fill, sell all at average +${c.tpPct}%, stop all at −${c.stopPct}% below the last fill, give up if the 1st buy is not hit within ${c.fillTimeoutMin} min. A separate KRW 100M account from the headline (③).`)}</div>
+      <div class="sub">${T(`거래대금 상위 종목의 1분봉으로 정적 VI(기준가 +${c.viPct ?? 10}%)를 추정했습니다. 해제가 ${hm(c.releaseFrom)}~${hm(c.releaseUntil)}이면 해제 직후 가격 P의 −${c.entryDropPct}%에 1차, 직전 매수가 −${c.stepPct}%마다 다음 차수, 평균가 +${c.tpPct}%에 전량 익절, 마지막 차수 −${c.stopPct}%에 전량 손절합니다. ${c.fillTimeoutMin}분 안에 1차가 안 잡히면 포기합니다. ①~③과 따로 운용하는 1분봉 1억 계좌입니다.`, `Static VIs (+${c.viPct ?? 10}% from the reference price) were estimated from 1-minute bars of the top stocks by value. If released ${hm(c.releaseFrom)}–${hm(c.releaseUntil)}: 1st buy at −${c.entryDropPct}% from the first price after release (P), each next buy −${c.stepPct}% below the previous fill, sell all at average +${c.tpPct}%, stop all at −${c.stopPct}% below the last fill, give up if the 1st buy is not hit within ${c.fillTimeoutMin} min. A separate 1-minute KRW 100M account from ①–③.`)}</div>
       <div class="table-wrap"><table class="data ss-trades" id="ssGrid"><thead><tr><th>${T("해제", "Release")}</th><th>${T("종목", "Stock")}</th><th>P</th><th>${T("매수", "Buys")}</th><th>${T("평균가", "Avg")}</th><th>${T("청산", "Exit")}</th><th>${T("손익", "P&L")}</th></tr></thead>
         <tbody>${rows || `<tr><td colspan="7">${T("오늘은 조건에 맞는 매매가 없었습니다.", "No trade met the rule today.")}</td></tr>`}</tbody></table></div>
       ${other.length ? `<details class="ss-cmp-days"><summary>${T(`매매하지 않은 VI ${other.length}건`, `${other.length} VIs not traded`)}</summary><div class="ss-chips">${other.map((e) => `<span class="ss-chip" title="${T("발동", "trigger")} ${esc(e.trig)} · P ${num(e.P)}">${esc(e.name)} <small>${esc(e.rel)} · ${esc(GST[e.status] || e.status)}</small></span>`).join("")}</div></details>` : ""}
@@ -509,7 +521,7 @@
         C.plines = [];
         const pos = holdingsAt(now).find((h) => h.tr.code === S.code);
         if (pos) {
-          const pl = (price, color, title) => C.plines.push(C.candles.createPriceLine({ price, color, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title }));
+          const pl = (price, color, title) => isFinite(price) && C.plines.push(C.candles.createPriceLine({ price, color, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title }));
           pl(pos.tr.entry, "#e5484d", T("매수", "Entry")); pl(pos.stop, "#3e7bfa", T("손절", "Stop")); pl(pos.tr.t1, "#16c784", T("1차", "T1")); pl(pos.tr.t2, "#16c784", T("2차", "T2"));
         }
       } else { C.candles.setData([]); C.vol.setData([]); }
@@ -539,7 +551,7 @@
     for (const t of trades()) {
       if (t.t > now) continue;
       let qty = t.legs ? t.legs.filter((l) => l.t <= now).reduce((a, l) => a + l.qty, 0) : t.qty, stop = t.stop0;
-      if (t.legs) t.legs.forEach((l, k) => { if (l.t <= now && k > 0) stop = Math.max(stop, k === 1 ? t.legs[0].price : Math.ceil(t.avg)); });
+      if (t.legs && t.pattern !== "vi_grid") t.legs.forEach((l, k) => { if (l.t <= now && k > 0) stop = Math.max(stop, k === 1 ? t.legs[0].price : Math.ceil(t.avg)); });
       for (const x of t.exits) if (x.t <= now) { qty -= x.qty; if (x.why === "t1") stop = t.legs ? Math.max(stop, Math.ceil(t.avg)) : t.entry; }
       // 매수한 바로 그 분에 청산된 경우 포함 처리
       if (qty > 0) out.push({ tr: t, qty, stop });
