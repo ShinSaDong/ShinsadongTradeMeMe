@@ -52,7 +52,7 @@ Aims at the cool-down right after an upward VI is released. It started from the 
 
 A 1st-step-only win is about +0.4% of the allocation (after costs), while a full 3-step stop is about −6%. **One loss takes roughly 15 first-step wins to recover**, so the whole strategy depends on keeping a very high win rate.
 
-> Scalp Sim's ④ VI 3-part rule replays the same idea on 1-minute bars with slightly different steps (every −2%, take-profit at average +2%). Both are being compared side by side.
+> Since 2026-12-20, [Scalp Sim](/en/scalp-sim/)'s ④ VI 3-part rule replays 1-minute bars with the same numbers as this program (buys at −2%, −3%, −3%; take-profit at average +1.5%; stop at average −4% after the 3rd buy). Live fills and the 1-minute replay are compared side by side.
 
 ### 3. Common safeguards
 

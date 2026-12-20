@@ -1,6 +1,6 @@
 {
-  "version": "v3.1",
-  "updated": "2026-12-19",
+  "version": "v3.2",
+  "updated": "2026-12-20",
   "capital": 100000000,
   "perTrade": 10000000,
   "maxPositions": 5,
@@ -113,6 +113,12 @@
       "ver": "v3.1",
       "ko": "대표 결과를 ③ 3분할에서 ④ VI 3분할 매수로 바꿨습니다. 달력·계좌 카드·재생·거래 내역이 ④(1분봉 1억 계좌) 기준으로 나오고, ①②③은 비교표와 '같은 날 규칙별 결과'에 그대로 남습니다. 분봉 원자료가 있는 11/25부터 다시 계산했고, 11/23·24는 ④ 결과가 없습니다.",
       "en": "The headline result moved from ③ 3-split to ④ VI 3-split. The calendar, account card, replay and trade list now follow ④ (a 1-minute KRW 100M account); ①②③ stay in the comparison table and the same-day row. Recomputed from 11/25, the first day with saved minute data; 11/23 and 11/24 have no ④ result."
+    },
+    {
+      "date": "2026-12-20",
+      "ver": "v3.2",
+      "ko": "④ VI 3분할 매수의 숫자를 실제 자동매매 프로그램(12-16 규칙)과 같게 맞췄습니다. 매수 간격 −2%·−3%·−3%(비중 30·30·40%), 평균가 +1.5% 익절, 3차까지 산 뒤 평균가 −4% 손절, 해제 09:30~14:00, 누적 거래대금 10억 이상, 종목당 하루 2번, 2차부터 직전 체결가 −1.5% 이하·2분 간격, 3차는 반등 확인 뒤, 위험 VI는 1차만 절반, 첫 체결 60분 뒤 시간 손절, 15:10 정리. 11/25부터 다시 계산했고 ①②③은 바뀌지 않았습니다.",
+      "en": "④ VI 3-split now uses the same numbers as the real auto-trading program (12-16 rules): steps −2%, −3%, −3% (30/30/40%), take profit at average +1.5%, stop at average −4% after all three buys, releases 09:30–14:00, at least KRW 1B traded, 2 entries per stock per day, from the 2nd buy at least −1.5% below the last fill and 2 min apart, the 3rd only after a rebound, risky VIs get the 1st buy only at half size, time stop 60 min after the first fill, close at 15:10. Recomputed from 11/25; ①②③ are unchanged."
     }
   ],
   "primary": "r4",
@@ -145,8 +151,8 @@
       "ko": "④ VI 3분할",
       "en": "④ VI 3-split",
       "grid": true,
-      "descKo": "시간대·외국인 판단과 상관없이 거래대금 상위 종목의 1분봉에서 상승 정적 VI(기준가 +10%)를 추정. 09:30~14:30에 해제되면 해제 직후 가격 P의 −2%에 1차(34%), 직전 매수가 −2%마다 2차(33%)·3차(33%) 매수. 평균가 +2%에 전량 익절, 3차 매수가 −2%에 전량 손절, 30분 안에 1차가 안 잡히면 포기, 15:20 정리",
-      "descEn": "Regardless of windows or the foreign-flow call, estimate upward static VIs (+10% from the reference price) on 1-minute bars of the top stocks by value. If released 09:30–14:30: 1st buy (34%) at −2% from the first price after release (P), 2nd (33%) and 3rd (33%) each −2% below the previous fill. Sell all at average +2%, stop all at −2% below the 3rd fill, give up if the 1st buy is not hit within 30 min, close at 15:20"
+      "descKo": "시간대·외국인 판단과 상관없이 거래대금 상위 종목의 1분봉에서 상승 정적 VI(기준가 +10%)를 추정. 자동매매 프로그램(12-16 규칙)과 같은 숫자: 09:30~14:00에 해제되고 누적 거래대금 10억 이상이면 해제 직후 가격 P의 −2%에 1차(30%), 직전 차수 −3%마다 2차(30%)·3차(40%). 3차는 2차 뒤 반등을 확인한 뒤에만 사고, 반등 없이 3차 가격이 오면 전량 손절. 평균가 +1.5%에 전량 익절, 3차까지 산 뒤 평균가 −4%에 전량 손절, 첫 체결 60분 뒤 시간 손절, 15:10 정리. 위험 VI(재발동·시가 대비 +20%·거래대금 30억 미만)는 1차만 절반",
+      "descEn": "Regardless of windows or the foreign-flow call, estimate upward static VIs (+10% from the reference price) on 1-minute bars of the top stocks by value. Same numbers as the auto-trading program (12-16 rules): if released 09:30–14:00 with at least KRW 1B traded, 1st buy (30%) at −2% from the first price after release (P), 2nd (30%) and 3rd (40%) each −3% below the previous step. The 3rd only after a rebound following the 2nd; without one, sell all at the 3rd price. Sell all at average +1.5%, stop all at average −4% once all three are bought, time stop 60 min after the first fill, close at 15:10. Risky VIs (re-triggered, +20% from the open, or under KRW 3B traded) get the 1st buy only, at half size"
     }
   },
   "gate": {
@@ -171,17 +177,31 @@
     "viPct": 10,
     "viReleaseMin": 2,
     "releaseFrom": "0930",
-    "releaseUntil": "1430",
+    "releaseUntil": "1400",
     "steps": 3,
     "weights": [
-      0.34,
-      0.33,
-      0.33
+      0.3,
+      0.3,
+      0.4
     ],
     "entryDropPct": 2,
-    "stepPct": 2,
-    "tpPct": 2,
-    "stopPct": 2,
-    "fillTimeoutMin": 30
+    "stepPct": 3,
+    "tpPct": 1.5,
+    "stopFromAvgPct": 4,
+    "stopPct": 3,
+    "fillTimeoutMin": 30,
+    "closeAt": "1510",
+    "holdMaxMin": 60,
+    "minValueKrw": 1000000000,
+    "maxEntriesPerDay": 2,
+    "lateEntryPct": 1,
+    "legMinDropPct": 1.5,
+    "legGapMin": 2,
+    "riskCount": 2,
+    "riskRunPct": 20,
+    "riskValueKrw": 3000000000,
+    "riskFirstRatio": 0.5,
+    "reboundLast": true,
+    "source": "TossAutoTrader strategies.ViGrid 2026-12-16"
   }
 }

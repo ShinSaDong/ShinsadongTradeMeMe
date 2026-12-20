@@ -262,15 +262,17 @@ export function runAccount({ stocks, picks, windows, tf, rule, lossLimitPct = nu
   };
 }
 
-// ④ VI 분할매수(물타기) — 규칙 v3 (2026-12-14)
+// ④ VI 분할매수(물타기) — 규칙 v3.2 (2026-12-20, 자동매매 프로그램 strategies.ViGrid 12-16 규칙에 맞춤)
 // 1분 봉으로 정적 VI(기준가 ±viPct%)를 추정합니다. 기준가는 09:00 첫 봉 시가, VI가 나면 해제 봉 시가로 바뀝니다.
 // 해제 = 발동 봉 + viReleaseMin분 뒤 첫 봉. 14:50 이후는 보지 않습니다. 상승 VI만 돌려줍니다.
+// count = 그 종목에서 그날 추정한 VI(상승·하락)의 몇 번째인지(재발동 판별용), open = 09:00 첫 봉 시가.
 export function findUpVI(bars, g) {
   const out = [];
   const B = bars.filter((b) => minOf(b.ts) >= 540);
   if (B.length < 30) return out;
   const pct = (g.viPct || 10) / 100, rel = g.viReleaseMin || 2;
-  let base = B[0].o, i = 1;
+  const open = B[0].o;
+  let base = B[0].o, i = 1, cnt = 0;
   while (i < B.length) {
     const b = B[i], m = minOf(b.ts);
     if (m >= 14 * 60 + 50) break;
@@ -279,7 +281,8 @@ export function findUpVI(bars, g) {
       let j = i + 1;
       while (j < B.length && minOf(B[j].ts) < m + rel) j++;
       if (j >= B.length) break;
-      if (up) out.push({ trig: m, rel: minOf(B[j].ts), base, P: B[j].o });
+      cnt++;
+      if (up) out.push({ trig: m, rel: minOf(B[j].ts), base, P: B[j].o, count: cnt, open });
       base = B[j].o; i = j + 1; continue;
     }
     i++;
@@ -287,34 +290,82 @@ export function findUpVI(bars, g) {
   return out;
 }
 
-// VI 해제 봉 시가 P → 1차 P×(1−entryDropPct%), 다음 차수는 직전 매수가×(1−stepPct%). 닿으면 산다(지정가, 시가가 더 낮으면 시가).
-// 평균가×(1+tpPct%)에 전량 익절(체결마다 다시 계산, 새로 산 봉에서는 익절 안 봄), 마지막 차수까지 산 뒤 마지막 매수가×(1−stopPct%)에 전량 손절.
-// 해제 후 fillTimeoutMin분 안에 1차가 안 잡히면 포기, 15:20 정리. 한 봉 안에서는 저가 먼저(매수·손절) 본다(보수적).
-// 1회 perTrade 금액을 weights 비율로 나눠 사고, 1차를 살 때만 동시 보유 자리(maxPositions)를 본다.
+// VI 해제 봉 시가 P → 1차 P×(1−entryDropPct%), 다음 차수는 직전 차수 가격×(1−stepPct%). 닿으면 산다(지정가, 시가가 더 낮으면 시가).
+// 프로그램 규칙(12-16)을 1분봉으로 옮긴 것:
+//   대상: 해제 releaseFrom~releaseUntil, 해제 전까지 누적 거래대금 minValueKrw 이상, 종목당 하루 maxEntriesPerDay번(1차 체결 기준)
+//   1차: 그 봉 시가가 이미 1차 가격×(1−lateEntryPct%)보다 낮으면 포기(이미 무너짐). fillTimeoutMin분 안에 안 잡히면 포기
+//   2차~: 차수 가격 그리고 직전 체결가×(1−legMinDropPct%) 이하, 직전 체결 뒤 legGapMin분 이상
+//   마지막 차수: 직전 체결 뒤 가격이 그 체결가 이상으로 한 번 올라온 뒤에만 산다. 반등 없이 마지막 차수 가격에 닿으면 사지 않고 전량 손절
+//   위험 VI(재발동 count ≥ riskCount · 시가 대비 +riskRunPct% 이상 · 누적 거래대금 riskValueKrw 미만): 1차만, 1차 금액×riskFirstRatio. 1차 직전에 다시 판별
+//   익절: 평균가×(1+tpPct%)에 전량(새로 산 봉에서는 익절 안 봄). 손절: 마지막 차수까지 산 뒤 평균가×(1−stopFromAvgPct%)에 전량
+//   시간 손절: 첫 체결 뒤 holdMaxMin분. closeAt(15:10)에 남은 물량 정리
+// 금액은 1회 perTrade(1,000만 원)를 weights(30·30·40%) 비율로 나눕니다(프로그램은 30·30·40만 원). 한 봉 안에서는 저가 먼저 본다(보수적).
 export function runGrid({ stocks, rule, lossLimitPct = null }) {
   const g = rule.grid;
   const fb = rule.feeBuyPct / 100, fs = rule.feeSellPct / 100;
-  const closeMin = hm2min(rule.closeAt), from = hm2min(g.releaseFrom), until = hm2min(g.releaseUntil);
-  const n = g.steps || 3;
-  const w = g.weights && g.weights.length === n ? g.weights : new Array(n).fill(1);
+  const closeMin = hm2min(g.closeAt || rule.closeAt), from = hm2min(g.releaseFrom), until = hm2min(g.releaseUntil);
+  const n0 = g.steps || 3;
+  const w = g.weights && g.weights.length === n0 ? g.weights : new Array(n0).fill(1);
   const ws = w.reduce((a, x) => a + x, 0);
+  const amt = w.map((x) => rule.perTrade * x / ws);
+  const stopAvg = +(g.stopFromAvgPct || 0), holdMax = +(g.holdMaxMin || 0), minVal = +(g.minValueKrw || 0);
+  const maxEnt = +(g.maxEntriesPerDay || 0), lateP = +(g.lateEntryPct || 0), legDrop = +(g.legMinDropPct || 0), legGap = +(g.legGapMin || 0);
   const r2 = (x) => Math.round(x * 100) / 100;
   const start = rule.capital;
   let cash = start;
   const barAt = new Map();
+  const valAt = new Map();   // 종목별 [분] → 그 분까지 누적 거래대금(원, 봉 거래량×종가 합)
   const evAt = new Map();
   const events = [];
+  const entries = new Map();
   for (const s of stocks) {
     const mm = new Map();
-    for (const b of s.bars) mm.set(minOf(b.ts), b);
-    barAt.set(s.code, mm);
+    const cv = new Float64Array(931);
+    let cum = 0, last = 0;
+    for (const b of s.bars) {
+      const m = minOf(b.ts);
+      mm.set(m, b);
+      if (m > 930) continue;
+      for (let k = last + 1; k < m; k++) cv[k] = cum;
+      cum += (b.v || 0) * b.c; cv[m] = cum; last = m;
+    }
+    for (let k = last + 1; k <= 930; k++) cv[k] = cum;
+    barAt.set(s.code, mm); valAt.set(s.code, cv);
     for (const v of findUpVI(s.bars, g)) {
-      const e = { code: s.code, name: s.name, trig: fmtHm(v.trig), rel: fmtHm(v.rel), P: v.P, status: v.rel < from ? "early" : v.rel > until ? "late" : "wait" };
+      const e = { code: s.code, name: s.name, trig: fmtHm(v.trig), rel: fmtHm(v.rel), P: v.P, count: v.count, open: v.open, status: v.rel < from ? "early" : v.rel > until ? "late" : "wait" };
       events.push(e);
       if (e.status === "wait") { if (!evAt.has(v.rel)) evAt.set(v.rel, []); evAt.get(v.rel).push(e); }
     }
   }
   events.sort((a, b) => a.rel.localeCompare(b.rel) || a.code.localeCompare(b.code));
+  const valBefore = (code, m) => valAt.get(code)[Math.max(0, Math.min(930, m - 1))];
+  const riskOf = (e, px, val) => {
+    const r = [];
+    if (g.riskCount && e.count >= g.riskCount) r.push("count");
+    if (g.riskRunPct && e.open > 0 && (px / e.open - 1) * 100 >= g.riskRunPct) r.push("run");
+    if (g.riskValueKrw && val < g.riskValueKrw) r.push("value");
+    return r;
+  };
+  const levelsOf = (P, n) => {
+    const lv = [P * (1 - g.entryDropPct / 100)];
+    for (let k = 1; k < n; k++) lv.push(lv[k - 1] * (1 - g.stepPct / 100));
+    return lv.map(r2);
+  };
+  const plannedStop = (p) => {
+    if (stopAvg > 0) {
+      let q = 0, c = 0;
+      for (let k = 0; k < p.n; k++) { const a = p.amts[k]; c += a; q += a / p.levels[k]; }
+      return r2(c / q * (1 - stopAvg / 100));
+    }
+    return r2(p.levels[p.n - 1] * (1 - g.stopPct / 100));
+  };
+  const setPlan = (p, risk) => {
+    p.risk = risk;
+    p.n = risk.length ? 1 : n0;
+    p.amts = risk.length ? [amt[0] * (g.riskFirstRatio || 0.5)] : amt.slice();
+    p.levels = levelsOf(p.vi.P, p.n);
+    p.stop0 = plannedStop(p);
+  };
   const plans = new Map();
   const trades = [], equity = [];
   let maxPos = 0, halted = null;
@@ -328,41 +379,67 @@ export function runGrid({ stocks, rule, lossLimitPct = null }) {
     p.ev.status = why; p.ev.pnl = p.pnl;
     plans.delete(p.code); trades.push(p);
   };
+  const buy = (p, m, px) => {
+    const qty = Math.floor(Math.min(p.amts[p.legs.length], cash / (1 + fb)) / px);
+    if (qty <= 0) return false;
+    const cost = qty * px * (1 + fb);
+    cash -= cost;
+    p.legs.push({ t: fmtHm(m), price: r2(px), qty });
+    p.qty += qty; p.qty0 += qty; p.cost += cost; p.lastM = m;
+    p.avg = p.legs.reduce((a, l) => a + l.price * l.qty, 0) / p.qty0;
+    p.t1 = r2(p.avg * (1 + g.tpPct / 100));
+    if (p.legs.length >= p.n && stopAvg > 0) p.stop0 = r2(p.avg * (1 - stopAvg / 100));
+    maxPos = Math.max(maxPos, held());
+    return true;
+  };
   for (let m = 540; m <= 930; m++) {
     for (const e of evAt.get(m) || []) {
       if (halted || m >= closeMin) { e.status = "skip"; continue; }
       if (plans.has(e.code)) { e.status = "busy"; continue; }
-      const lv = [e.P * (1 - g.entryDropPct / 100)];
-      for (let k = 1; k < n; k++) lv.push(lv[k - 1] * (1 - g.stepPct / 100));
-      const levels = lv.map(r2);
-      plans.set(e.code, {
+      if (maxEnt && (entries.get(e.code) || 0) >= maxEnt) { e.status = "maxed"; continue; }
+      const val = valBefore(e.code, m);
+      if (minVal && val < minVal) { e.status = "lowvalue"; continue; }
+      const p = {
         code: e.code, name: e.name, tf: 1, win: "vi", pattern: "vi_grid", patternName: "VI 분할매수",
-        vi: { trig: e.trig, rel: e.rel, P: e.P }, levels, stop0: r2(levels[n - 1] * (1 - g.stopPct / 100)),
-        legs: [], qty: 0, qty0: 0, cost: 0, exits: [], pnl: 0, startM: m, ev: e,
-      });
+        vi: { trig: e.trig, rel: e.rel, P: e.P }, legs: [], qty: 0, qty0: 0, cost: 0, exits: [], pnl: 0, startM: m, ev: e, rebound: false,
+      };
+      setPlan(p, riskOf(e, e.P, val));
+      plans.set(e.code, p);
     }
     for (const p of [...plans.values()]) {
       const b = barAt.get(p.code).get(m);
       if (!b) continue;
-      if (!p.legs.length && (m - p.startM >= g.fillTimeoutMin || m >= closeMin || halted)) { p.ev.status = "nofill"; plans.delete(p.code); continue; }
-      let newFill = false;
-      while (p.legs.length < n && !halted && m < closeMin && b.l <= p.levels[p.legs.length]) {
-        if (!p.legs.length && held() >= rule.maxPositions) break;
-        const px = Math.min(p.levels[p.legs.length], b.o);
-        const qty = Math.floor(Math.min(rule.perTrade * w[p.legs.length] / ws, cash / (1 + fb)) / px);
-        if (qty <= 0) break;
-        const cost = qty * px * (1 + fb);
-        cash -= cost;
-        p.legs.push({ t: fmtHm(m), price: r2(px), qty });
-        p.qty += qty; p.qty0 += qty; p.cost += cost; newFill = true;
-        maxPos = Math.max(maxPos, held());
+      if (!p.legs.length) {
+        if (m - p.startM >= g.fillTimeoutMin || m >= closeMin || halted) { p.ev.status = "nofill"; plans.delete(p.code); continue; }
+        if (b.l > p.levels[0]) continue;
+        if (held() >= rule.maxPositions) continue;
+        if (lateP && b.o < p.levels[0] * (1 - lateP / 100)) { p.ev.status = "collapsed"; plans.delete(p.code); continue; }
+        const px = Math.min(p.levels[0], b.o);
+        setPlan(p, riskOf(p.ev, px, valBefore(p.code, m)));   // 1차 직전에 위험 VI 다시 판별 (거래대금은 늘어남)
+        if (!buy(p, m, px)) continue;
+        p.firstM = m;
+        entries.set(p.code, (entries.get(p.code) || 0) + 1);
+        if (p.legs.length >= p.n && b.l <= p.stop0) { closeAll(p, m, Math.min(p.stop0, b.o), "grid_stop"); continue; }
+        if (m >= closeMin) closeAll(p, m, b.c, "grid_close");
+        continue;
       }
-      if (!p.legs.length) continue;
-      p.avg = p.legs.reduce((a, l) => a + l.price * l.qty, 0) / p.qty0;
-      p.t1 = r2(p.avg * (1 + g.tpPct / 100));
-      if (p.legs.length >= n && b.l <= p.stop0) { closeAll(p, m, Math.min(p.stop0, b.o), "grid_stop"); continue; }
+      // 보유 중: 마감 → 시간 손절 → (저가 먼저) 손절·반등 없음 손절·다음 차수 → 익절
+      if (m >= closeMin) { closeAll(p, m, b.o, "grid_close"); continue; }
+      if (holdMax && m - p.firstM >= holdMax) { closeAll(p, m, b.o, "grid_time"); continue; }
+      if (p.legs.length >= p.n && b.l <= p.stop0) { closeAll(p, m, Math.min(p.stop0, b.o), "grid_stop"); continue; }
+      let newFill = false;
+      if (p.legs.length < p.n && !halted) {
+        const k = p.legs.length, last = p.legs[k - 1].price;
+        const trig = Math.min(p.levels[k], legDrop ? last * (1 - legDrop / 100) : Infinity);
+        const isLast = k === p.n - 1 && g.reboundLast;
+        if (b.l <= trig) {
+          if (isLast && !p.rebound) { p.noRebound = true; closeAll(p, m, Math.min(trig, b.o), "grid_stop"); continue; }
+          if (m - p.lastM >= legGap) newFill = buy(p, m, Math.min(trig, b.o));
+        }
+        if (!newFill && isLast && m > p.lastM && b.h >= last) p.rebound = true;
+        if (newFill && p.legs.length >= p.n && b.l <= p.stop0) { closeAll(p, m, Math.min(p.stop0, b.o), "grid_stop"); continue; }
+      }
       if (!newFill && b.h >= p.t1) { closeAll(p, m, p.t1, "grid_tp"); continue; }
-      if (m >= closeMin) closeAll(p, m, b.c, "time");
     }
     let mv = 0;
     for (const p of plans.values()) {
@@ -380,7 +457,7 @@ export function runGrid({ stocks, rule, lossLimitPct = null }) {
     if (!p.qty) { p.ev.status = "nofill"; plans.delete(p.code); continue; }
     const mm = [...barAt.get(p.code).entries()].filter(([k]) => k <= 930).sort((a, b) => a[0] - b[0]);
     const last = mm.at(-1);
-    closeAll(p, last ? last[0] : 930, last ? last[1].c : p.legs.at(-1).price, "time");
+    closeAll(p, last ? last[0] : 930, last ? last[1].c : p.legs.at(-1).price, "grid_close");
   }
   for (const e of events) if (e.status === "wait") e.status = "nofill";
   const end = equity.length ? equity.at(-1)[1] : start;
@@ -394,7 +471,7 @@ export function runGrid({ stocks, rule, lossLimitPct = null }) {
     tf: 1, start, end, pnl: end - start, ret: +((end / start - 1) * 100).toFixed(2),
     trades: trades.length, wins: wins.length, winRate: trades.length ? +(wins.length / trades.length * 100).toFixed(1) : null,
     pf: gl > 0 ? +(gw / gl).toFixed(2) : null, mdd: Math.round(mdd), maxPos, halted, equity,
-    list: trades.map(({ startM, ev, qty, qty0, avg, ...t }) => ({ ...t, t: t.legs[0].t, entry: t.legs[0].price, qty: qty0, avg: r2(avg) })),
+    list: trades.map(({ startM, ev, qty, qty0, avg, amts, lastM, firstM, rebound, n, levels, ...t }) => ({ ...t, levels, t: t.legs[0].t, entry: t.legs[0].price, qty: qty0, avg: r2(avg) })),
     events,
   };
 }
@@ -422,7 +499,7 @@ const wonEn = (v) => (v < 0 ? "−" : "+") + "KRW " + (Math.abs(v) >= 1e6 ? (Mat
 export const PAT_EN = { "페이크 이탈": "Fake breakdown", "진짜 지지": "True support", "장대 윗꼬리": "Long upper wick", "시초가 범위 돌파": "Opening range breakout", "이평선 눌림": "MA pullback", "전고 돌파": "Prior-high breakout", "전고 재돌파": "Prior-high re-break" };
 const pe = (k) => PAT_EN[k] || k;
 const pct = (v) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(2)}%`;
-const EXIT = { stop: { ko: "손절", en: "stop" }, breakeven: { ko: "본전 청산", en: "breakeven" }, t1: { ko: "1차 익절", en: "target 1" }, t2: { ko: "2차 익절", en: "target 2" }, time: { ko: "15:20 정리", en: "15:20 close" }, grid_tp: { ko: "VI 익절", en: "VI take profit" }, grid_stop: { ko: "VI 손절", en: "VI stop" } };
+const EXIT = { stop: { ko: "손절", en: "stop" }, breakeven: { ko: "본전 청산", en: "breakeven" }, t1: { ko: "1차 익절", en: "target 1" }, t2: { ko: "2차 익절", en: "target 2" }, time: { ko: "15:20 정리", en: "15:20 close" }, grid_tp: { ko: "VI 익절", en: "VI take profit" }, grid_stop: { ko: "VI 손절", en: "VI stop" }, grid_time: { ko: "VI 시간 손절", en: "VI time stop" }, grid_close: { ko: "VI 마감 정리", en: "VI close-out" } };
 
 // 원인·법칙 설명 (자동 생성, 한/영)
 export function explain({ dayType, frg, market, accounts, whatIf, windows, tfs, capital = 1e8, ruleLine = null }) {
