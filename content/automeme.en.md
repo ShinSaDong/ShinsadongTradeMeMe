@@ -40,17 +40,19 @@ Aims at the cool-down right after an upward VI is released. It started from the 
 
 | Step | Price (P = first price after release = 100) | Average | Take-profit |
 |---|---|---|---|
-| 1st (1/3) | 98.00 (P −2%) | 98.00 | 99.47 |
-| 2nd (1/3) | 95.06 (1st −3%) | 96.51 | 97.96 |
-| 3rd (1/3) | 92.21 (2nd −3%) | 95.03 | 96.46 |
-| Stop | 89.44 (3rd −3%) | | |
+| 1st (KRW 300k) | 98.00 (P −2%) | 98.00 | 99.47 |
+| 2nd (KRW 300k) | 95.06 (1st −3%) | 96.51 | 97.96 |
+| 3rd (KRW 400k) | 92.21 (2nd −3%) | 94.74 | 96.16 |
+| Stop | 90.95 (average −4% once all three are bought) | | |
 
 - **Targets**: upward VIs released 09:30–14:00, stocks with at least KRW 1 billion traded so far
 - **Take-profit**: re-set to average price +1.5% after every fill, sell everything
-- **Stop**: 3rd fill −3%, or a time stop if not profitable 60 minutes after the first fill
-- **Other**: give up if the 1st step isn't filled within 30 minutes of release; 2 minutes minimum between steps; 2 entries per stock per day; 5 positions at once; close at 15:10
+- **Stop**: average −4% once all three steps are bought (no stop before that), or a time stop if not profitable 60 minutes after the first fill
+- **3rd step**: bought only after the price bounces back to at least the 2nd fill price; if it falls to the 3rd price without that bounce, everything is sold instead
+- **Risky VIs**: re-triggered, +20% or more from the open, or under KRW 3 billion traded — only the 1st step, at half size (KRW 150k)
+- **Other**: give up if the 1st step isn't filled within 30 minutes of release; from the 2nd step, at least 1.5% below the last fill and 2 minutes apart; 2 entries per stock per day; 5 positions at once; close at 15:10
 
-A 1st-step-only win is about +0.4% of the allocation (after costs), while a full 3-step stop is about −6%. **One loss takes roughly 15 first-step wins to recover**, so the whole strategy depends on keeping a very high win rate.
+A 1st-step-only win is about +0.4% of the KRW 1M per-stock budget (about +KRW 3,800 after costs), while a full 3-step stop is about −4.2% (about −KRW 42,000). **One loss takes roughly 11 first-step wins to recover**, so the whole strategy depends on keeping a very high win rate.
 
 > Since 2026-12-20, [Scalp Sim](/en/scalp-sim/)'s ④ VI 3-part rule replays 1-minute bars with the same numbers as this program (buys at −2%, −3%, −3%; take-profit at average +1.5%; stop at average −4% after the 3rd buy). Live fills and the 1-minute replay are compared side by side.
 
