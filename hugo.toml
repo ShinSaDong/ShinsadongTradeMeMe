@@ -71,13 +71,17 @@ defaultContentLanguageInSubdir = false
       pageRef = "/scalp-sim"
       weight = 4
     [[languages.ko.menus.main]]
+      name = "자동메메"
+      pageRef = "/automeme"
+      weight = 5
+    [[languages.ko.menus.main]]
       name = "블로그"
       pageRef = "/posts"
-      weight = 5
+      weight = 6
     [[languages.ko.menus.main]]
       name = "소개"
       pageRef = "/about"
-      weight = 6
+      weight = 7
   [languages.en]
     languageCode = "en-US"
     languageName = "English"
@@ -102,13 +106,17 @@ defaultContentLanguageInSubdir = false
       pageRef = "/scalp-sim"
       weight = 4
     [[languages.en.menus.main]]
+      name = "AutoMeMe"
+      pageRef = "/automeme"
+      weight = 5
+    [[languages.en.menus.main]]
       name = "Blog"
       pageRef = "/posts"
-      weight = 5
+      weight = 6
     [[languages.en.menus.main]]
       name = "About"
       pageRef = "/about"
-      weight = 6
+      weight = 7
 
 [markup.goldmark.renderer]
   unsafe = true
