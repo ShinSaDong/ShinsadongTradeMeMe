@@ -71,7 +71,7 @@ defaultContentLanguageInSubdir = false
       pageRef = "/scalp-sim"
       weight = 4
     [[languages.ko.menus.main]]
-      name = "자동메메"
+      name = "자동매매"
       pageRef = "/automeme"
       weight = 5
     [[languages.ko.menus.main]]
